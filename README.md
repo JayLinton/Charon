@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="public/logo.png" width="96" alt="Charon logo" />
+<img src="public/logoalt.png" width="104" alt="Charon logo" />
 
 # Charon
 
