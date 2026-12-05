@@ -1,0 +1,55 @@
+/* MiSans — UI face. The bundled subsets cover every string in the app; the
+   local faces keep rare user-entered glyphs on MiSans when it is installed. */
+@font-face {
+  font-family: "MiSans";
+  src: url("../assets/fonts/misans-400.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "MiSans";
+  src: url("../assets/fonts/misans-500.woff2") format("woff2");
+  font-weight: 500;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "MiSans";
+  src: url("../assets/fonts/misans-600.woff2") format("woff2");
+  font-weight: 600;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "MiSans";
+  src: url("../assets/fonts/misans-700.woff2") format("woff2");
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "MiSans Fallback";
+  src: local("MiSans Regular"), local("MiSans");
+  font-weight: 400;
+  font-style: normal;
+}
+@font-face {
+  font-family: "MiSans Fallback";
+  src: local("MiSans Medium");
+  font-weight: 500;
+  font-style: normal;
+}
+@font-face {
+  font-family: "MiSans Fallback";
+  src: local("MiSans Demibold"), local("MiSans Semibold");
+  font-weight: 600;
+  font-style: normal;
+}
+@font-face {
+  font-family: "MiSans Fallback";
+  src: local("MiSans Bold");
+  font-weight: 700;
+  font-style: normal;
+}

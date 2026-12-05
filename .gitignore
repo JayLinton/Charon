@@ -1,0 +1,22 @@
+# local tooling
+.claude/
+.DS_Store
+*.log
+
+# temporary captures and test artifacts
+_*.png
+desktop/_*.png
+desktop/audit-test.json
+desktop/.ssh-fixture/
+desktop/keys/
+desktop/scripts/ssh-fixture.py
+desktop/src-tauri/examples/
+desktop/*.charon
+
+# dependencies / build output
+node_modules/
+desktop/node_modules/
+dist/
+desktop/dist/
+desktop/src-tauri/target/
+desktop/src-tauri/gen/
