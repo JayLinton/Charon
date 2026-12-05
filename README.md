@@ -1,5 +1,7 @@
 <div align="center">
 
+<a href="README.en.md">English</a> · <b>简体中文</b>
+
 <img src="public/logoalt.png" width="104" alt="Charon logo" />
 
 # Charon
