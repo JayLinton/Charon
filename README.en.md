@@ -24,7 +24,7 @@ an AI assistant and remote monitoring — all inside a single native window.
 
 ---
 
-![Charon host overview](assets/charon-overview.png)
+![Charon host overview](assets/charon-overview-en.png)
 
 ## Why Charon
 
