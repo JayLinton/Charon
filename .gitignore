@@ -1,22 +1,29 @@
-# local tooling
-.claude/
-.DS_Store
-*.log
+# local-only reference material
+/AGENTS.md
+/DESIGN.md
+/PLAN.md
+/ferry.html
+/ferry-v2.html
+/ferry-workspace.html
+/logo.png
+/logoalt.png
+/docs/
+/desktop/
 
-# temporary captures and test artifacts
+# temporary captures and local test artifacts
 _*.png
-desktop/_*.png
-desktop/audit-test.json
-desktop/.ssh-fixture/
-desktop/keys/
-desktop/scripts/ssh-fixture.py
-desktop/src-tauri/examples/
-desktop/*.charon
+*.log
+audit-test.json
+*.charon
+
+# secrets and local SSH fixtures
+keys/
+.ssh-fixture/
+src-tauri/examples/
+scripts/ssh-fixture.py
 
 # dependencies / build output
 node_modules/
-desktop/node_modules/
 dist/
-desktop/dist/
-desktop/src-tauri/target/
-desktop/src-tauri/gen/
+src-tauri/target/
+src-tauri/gen/
