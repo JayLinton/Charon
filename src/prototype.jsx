@@ -150,6 +150,7 @@ const EN={
  '全部主机':'All Hosts','新建主机':'New Host','请先添加主机':'Add a host first','搜索名称、IP 或标签':'Search name, IP or tag',
  '全部':'All','在线':'Online','离线':'Offline','紧凑':'Compact','舒适':'Comfortable','排序':'Sort','卡片视图':'Grid view','列表视图':'List view',
  '分组管理':'Group management','导入':'Import','隐私模式':'Privacy mode','导入主机将在后续版本提供':'Host import is coming soon','隐私模式将在后续版本提供':'Privacy mode is coming soon',
+ '编辑':'Edit','预览':'Preview','剪切':'Cut','粘贴':'Paste','收藏':'Favorite','重新连接':'Reconnect',
  '新分组名称':'New group name','添加':'Add','保存':'Save','取消':'Cancel','重命名':'Rename','删除':'Delete','还没有分组':'No groups yet','完成':'Done',
   '删除分组':'Delete group','组内主机会移到「未分组」。':'Its hosts will move to Ungrouped.',
   '删除主机':'Delete host','删除后无法恢复，已保存的凭据也会一并移除。':'This cannot be undone. The saved credential will also be removed.',
@@ -1181,12 +1182,19 @@ function Monitor({h,onInfo,pane,setPane,onAISettings,termContext}){
   const [sfErr,setSfErr]=useState('');
   const [sfMsg,setSfMsg]=useState('');
   const [sfBusy,setSfBusy]=useState(false);
+  const [sfName,setSfName]=useState(null);
+  const [sfVal,setSfVal]=useState('');
+  const [sfFav,setSfFav]=useState(false);
   const sfReq=useRef(0);
   const sfParent=p=>{
     const v=(p||'').replace(/[\\/]+$/,'');
     if(!v||v==='/'||/^[A-Za-z]:$/.test(v))return '/';
     const i=Math.max(v.lastIndexOf('/'),v.lastIndexOf('\\'));
     return i<=0?'/':v.slice(0,i);
+  };
+  const sfJoin=(p,n)=>{
+    const b=(p||'').replace(/[\\/]+$/,'');
+    return (!b||b==='/') ? '/'+n : b+'/'+n;
   };
   const sfLoad=async(p)=>{
     if(!h?.id)return;
@@ -1220,6 +1228,16 @@ function Monitor({h,onInfo,pane,setPane,onAISettings,termContext}){
       setSfBusy(true);setSfMsg(t('正在下载…'));
       await sftpDownload(h.id,entry.path,dest);
       setSfMsg(t('下载完成'));
+    }catch(e){setSfMsg(String(e&&e.message?e.message:e));}
+    finally{setSfBusy(false);}
+  };
+  const sfSubmit=async()=>{
+    if(!h?.id||!sfName||!sfVal.trim())return;
+    try{
+      setSfBusy(true);
+      if(sfName==='mkdir') await sftpMkdir(h.id,sfJoin(sfPath,sfVal.trim()));
+      else if(sfSel) await sftpRename(h.id,sfSel.path,sfJoin(sfParent(sfSel.path),sfVal.trim()));
+      setSfName(null);await sfLoad(sfPath||undefined);
     }catch(e){setSfMsg(String(e&&e.message?e.message:e));}
     finally{setSfBusy(false);}
   };
@@ -1546,6 +1564,7 @@ function Monitor({h,onInfo,pane,setPane,onAISettings,termContext}){
           <div className="sf-bar">
             <button className="sbi" title={t('上一级')} onClick={()=>sfLoad(sfParent(sfPath))}><Ic n="ArrowUp" size={13} sw={2}/></button>
             <div className="fpath" title={sfPath||'/'}><span style={{overflow:'hidden',textOverflow:'ellipsis'}}>{sfPath||'/'}</span></div>
+            <button className={'sbi fav'+(sfFav?' on':'')} title={t('收藏')} onClick={()=>setSfFav(v=>!v)}><Ic n="Star" size={12} sw={1.9}/></button>
             <button className="sbi" title={t('刷新')} onClick={()=>sfLoad(sfPath||undefined)}><Ic n="RefreshCw" size={12} sw={2}/></button>
           </div>
 
@@ -1553,6 +1572,18 @@ function Monitor({h,onInfo,pane,setPane,onAISettings,termContext}){
             <div className="sf-search"><Ic n="Search" size={12} sw={2}/><input value={sfQ} onChange={e=>setSfQ(e.target.value)} placeholder={t('筛选')}/></div>
             <button className="sbi" title={t('上传')} disabled={sfBusy} onClick={sfUpload}><Ic n="Upload" size={13} sw={1.9}/></button>
             <button className="sbi" title={t('下载')} disabled={sfBusy||!sfSel||sfSel.kind==='dir'} onClick={()=>sfDownload()}><Ic n="Download" size={13} sw={1.9}/></button>
+            <button className="sbi" title={t('新建文件夹')} disabled={sfBusy} onClick={()=>{setSfName('mkdir');setSfVal('');}}><Ic n="FolderPlus" size={13} sw={1.9}/></button>
+            <button className="sbi" title={t('更多')}><Ic n={['Ellipsis','MoreHorizontal']} size={14} sw={2}/></button>
+            <button className="sbi primary" title={t('重新连接')} onClick={()=>sfLoad(sfPath||undefined)}><Ic n="Link2" size={13} sw={1.9}/></button>
+          </div>
+
+          <div className="sf-actions">
+            <button disabled title={t('即将上线')}>{t('编辑')}</button>
+            <button disabled title={t('即将上线')}>{t('预览')}</button>
+            <button disabled={!sfSel} onClick={()=>{if(sfSel)copyText(sfSel.path);}}>{t('复制')}</button>
+            <button disabled title={t('即将上线')}>{t('剪切')}</button>
+            <button disabled title={t('即将上线')}>{t('粘贴')}</button>
+            <button disabled={!sfSel} onClick={()=>{if(sfSel){setSfName('rename');setSfVal(sfSel.name);}}}>{t('重命名')}</button>
           </div>
 
           <div className="mcard pad">
@@ -1573,6 +1604,12 @@ function Monitor({h,onInfo,pane,setPane,onAISettings,termContext}){
               ))}
           </div>
           {sfMsg&&<div className="sf-msg">{sfMsg}</div>}
+          {sfName&&<Modal title={t(sfName==='mkdir'?'新建文件夹':'重命名')} onClose={()=>setSfName(null)} width={360}
+            footer={<><button className="btn" onClick={()=>setSfName(null)}>{t('取消')}</button>
+              <button className="btn primary" disabled={!sfVal.trim()||sfBusy} onClick={sfSubmit}>{t('确定')}</button></>}>
+            <div className="field"><label>{t('名称')}</label><input value={sfVal} autoFocus onChange={e=>setSfVal(e.target.value)}
+              onKeyDown={e=>{if(e.key==='Enter')sfSubmit();}}/></div>
+          </Modal>}
         </>}
       </>}
 

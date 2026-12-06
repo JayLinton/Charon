@@ -18,7 +18,7 @@ an AI assistant and remote monitoring — all inside a single native window.
 ![React](https://img.shields.io/badge/React-18-61DAFB?style=flat-square&logo=react&logoColor=black)
 ![TypeScript](https://img.shields.io/badge/TypeScript-5.9-3178C6?style=flat-square&logo=typescript&logoColor=white)
 ![Windows](https://img.shields.io/badge/Windows-10%20%2F%2011-0078D4?style=flat-square&logo=windows&logoColor=white)
-![Version](https://img.shields.io/badge/version-0.4.1-2EA44F?style=flat-square)
+![Version](https://img.shields.io/badge/version-0.5.1-2EA44F?style=flat-square)
 
 </div>
 
@@ -132,7 +132,7 @@ pnpm tauri build
 Output:
 
 ```text
-src-tauri/target/release/bundle/nsis/Charon_0.4.1_x64-setup.exe
+src-tauri/target/release/bundle/nsis/Charon_0.5.1_x64-setup.exe
 ```
 
 The installer may also be available from GitHub Releases. If no release is published yet, use the
