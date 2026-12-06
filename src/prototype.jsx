@@ -807,6 +807,7 @@ function HostsPage({onOpen,onDrawer,onMenu,onNewHost,active,onGroupsChanged,onMo
             </button>
             {more&&<><div className="hmenu-scrim" onClick={()=>setMore(false)}/>
               <div className="hmenu">
+                <button onClick={()=>{setMore(false);setGm(true);}}><Ic n="Folder" size={14} sw={1.9}/>{t('分组管理')}</button>
                 <button disabled title={t('即将上线')}><Ic n="Download" size={14} sw={1.9}/>{t('导入')}<span className="hm-soon">{t('即将上线')}</span></button>
                 <button disabled title={t('即将上线')}><Ic n="Eye" size={14} sw={1.9}/>{t('隐私模式')}<span className="hm-soon">{t('即将上线')}</span></button>
               </div></>}
