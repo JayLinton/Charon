@@ -18,7 +18,7 @@ Windows 上的现代化 SSH 客户端：真实终端、SFTP、端口转发、加
 ![React](https://img.shields.io/badge/React-18-61DAFB?style=flat-square&logo=react&logoColor=black)
 ![TypeScript](https://img.shields.io/badge/TypeScript-5.9-3178C6?style=flat-square&logo=typescript&logoColor=white)
 ![Windows](https://img.shields.io/badge/Windows-10%20%2F%2011-0078D4?style=flat-square&logo=windows&logoColor=white)
-![Version](https://img.shields.io/badge/version-0.5.1-2EA44F?style=flat-square)
+![Version](https://img.shields.io/badge/version-0.5.2-2EA44F?style=flat-square)
 
 </div>
 
@@ -118,7 +118,7 @@ pnpm tauri build
 输出：
 
 ```text
-src-tauri/target/release/bundle/nsis/Charon_0.5.1_x64-setup.exe
+src-tauri/target/release/bundle/nsis/Charon_0.5.2_x64-setup.exe
 ```
 
 安装包也可以从 GitHub Releases 获取；如果暂未发布，使用上面的源码构建即可。

@@ -1184,7 +1184,7 @@ function Monitor({h,onInfo,pane,setPane,onAISettings,termContext}){
   const [sfBusy,setSfBusy]=useState(false);
   const [sfName,setSfName]=useState(null);
   const [sfVal,setSfVal]=useState('');
-  const [sfFav,setSfFav]=useState(false);
+  const [sfEdit,setSfEdit]=useState('');
   const sfReq=useRef(0);
   const sfParent=p=>{
     const v=(p||'').replace(/[\\/]+$/,'');
@@ -1209,6 +1209,7 @@ function Monitor({h,onInfo,pane,setPane,onAISettings,termContext}){
       setSfErr(String(e&&e.message?e.message:e));setSfRows([]);
     }finally{if(req===sfReq.current)setSfLoading(false);}
   };
+  useEffect(()=>{setSfEdit(sfPath||'/');},[sfPath]);
   useEffect(()=>{sfReq.current++;setSfPath('');setSfRows([]);setSfSel(null);setSfErr('');setSfQ('');setSfMsg('');},[h?.id]);
   useEffect(()=>{if(pane==='SFTP'&&h?.id)sfLoad(undefined);},[pane,h?.id]);
   const sfUpload=async()=>{
@@ -1563,8 +1564,9 @@ function Monitor({h,onInfo,pane,setPane,onAISettings,termContext}){
         {!h?.id?<div className="fm-empty" style={{paddingTop:20}}>{t('请先打开一个主机')}</div>:<>
           <div className="sf-bar">
             <button className="sbi" title={t('上一级')} onClick={()=>sfLoad(sfParent(sfPath))}><Ic n="ArrowUp" size={13} sw={2}/></button>
-            <div className="fpath" title={sfPath||'/'}><span style={{overflow:'hidden',textOverflow:'ellipsis'}}>{sfPath||'/'}</span></div>
-            <button className={'sbi fav'+(sfFav?' on':'')} title={t('收藏')} onClick={()=>setSfFav(v=>!v)}><Ic n="Star" size={12} sw={1.9}/></button>
+            <div className="fpath"><input value={sfEdit} onChange={e=>setSfEdit(e.target.value)}
+              onKeyDown={e=>{if(e.key==='Enter')sfLoad(sfEdit);else if(e.key==='Escape'){setSfEdit(sfPath||'/');e.currentTarget.blur();}}}
+              title={sfEdit||'/'}/></div>
             <button className="sbi" title={t('刷新')} onClick={()=>sfLoad(sfPath||undefined)}><Ic n="RefreshCw" size={12} sw={2}/></button>
           </div>
 
@@ -1574,19 +1576,17 @@ function Monitor({h,onInfo,pane,setPane,onAISettings,termContext}){
             <button className="sbi" title={t('下载')} disabled={sfBusy||!sfSel||sfSel.kind==='dir'} onClick={()=>sfDownload()}><Ic n="Download" size={13} sw={1.9}/></button>
             <button className="sbi" title={t('新建文件夹')} disabled={sfBusy} onClick={()=>{setSfName('mkdir');setSfVal('');}}><Ic n="FolderPlus" size={13} sw={1.9}/></button>
             <button className="sbi" title={t('更多')}><Ic n={['Ellipsis','MoreHorizontal']} size={14} sw={2}/></button>
-            <button className="sbi primary" title={t('重新连接')} onClick={()=>sfLoad(sfPath||undefined)}><Ic n="Link2" size={13} sw={1.9}/></button>
           </div>
 
           <div className="sf-actions">
             <button disabled title={t('即将上线')}>{t('编辑')}</button>
-            <button disabled title={t('即将上线')}>{t('预览')}</button>
             <button disabled={!sfSel} onClick={()=>{if(sfSel)copyText(sfSel.path);}}>{t('复制')}</button>
             <button disabled title={t('即将上线')}>{t('剪切')}</button>
             <button disabled title={t('即将上线')}>{t('粘贴')}</button>
             <button disabled={!sfSel} onClick={()=>{if(sfSel){setSfName('rename');setSfVal(sfSel.name);}}}>{t('重命名')}</button>
           </div>
 
-          <div className="mcard pad">
+          <div className="sf-flat">
             <div className="pthead">
               <span className="l">{t('名称')}</span>
               <span className="m" style={{width:52}}>{t('大小')}</span>
