@@ -619,6 +619,17 @@ fn authenticate_agent_on_thread(
     Ok((session, result?))
 }
 
+fn default_key_path() -> Option<String> {
+    let home = std::env::var("USERPROFILE").ok()?;
+    for name in ["id_ed25519", "id_rsa", "id_ecdsa"] {
+        let path = std::path::PathBuf::from(&home).join(".ssh").join(name);
+        if path.is_file() {
+            return Some(path.to_string_lossy().into_owned());
+        }
+    }
+    None
+}
+
 pub(crate) async fn authenticate_handle(
     mut session: client::Handle<ClientHandler>,
     host: &db::HostDto,
@@ -628,12 +639,15 @@ pub(crate) async fn authenticate_handle(
 ) -> Result<(client::Handle<ClientHandler>, bool), String> {
     let authenticated = match method {
         "key" => {
-            let key_path = host.key_path.trim();
-            if key_path.is_empty() {
-                return Err("请先在主机设置中选择私钥文件".into());
-            }
+            let key_path = if host.key_path.trim().is_empty() {
+                default_key_path().ok_or_else(|| {
+                    "未找到默认私钥（~/.ssh/id_ed25519 或 id_rsa），请选择私钥文件".to_string()
+                })?
+            } else {
+                host.key_path.trim().to_string()
+            };
             let passphrase = passphrase.filter(|value| !value.is_empty());
-            let key = load_secret_key(key_path, passphrase.as_deref())
+            let key = load_secret_key(&key_path, passphrase.as_deref())
                 .map_err(|error| format!("无法读取私钥（{key_path}）：{error}"))?;
             let hash = session
                 .best_supported_rsa_hash()
@@ -683,6 +697,18 @@ pub struct SftpConnection {
 
 static SFTP_HANDLES: OnceLock<tokio::sync::Mutex<HashMap<String, Arc<CachedSftp>>>> =
     OnceLock::new();
+
+struct CachedExec {
+    target: Arc<client::Handle<ClientHandler>>,
+    _jumps: Vec<Arc<client::Handle<ClientHandler>>>,
+}
+
+static EXEC_HANDLES: OnceLock<tokio::sync::Mutex<HashMap<String, Arc<CachedExec>>>> =
+    OnceLock::new();
+
+fn exec_handles() -> &'static tokio::sync::Mutex<HashMap<String, Arc<CachedExec>>> {
+    EXEC_HANDLES.get_or_init(|| tokio::sync::Mutex::new(HashMap::new()))
+}
 
 fn sftp_handles() -> &'static tokio::sync::Mutex<HashMap<String, Arc<CachedSftp>>> {
     SFTP_HANDLES.get_or_init(|| tokio::sync::Mutex::new(HashMap::new()))
@@ -826,22 +852,44 @@ pub(crate) async fn exec_on_host(
     } else {
         None
     };
-    let session =
-        match connect_host_chain(db_state, &host, &jumps, &method, password, None, None).await {
-            Ok(chain) => chain.target,
-            Err(failure) => {
-                let message = failure
-                    .message
-                    .unwrap_or_else(|| "SSH 连接失败".to_string());
-                return Err(match failure.host_key {
-                    Some(key) => format!(
-                        "{message}。主机指纹：{} {}，请先在终端连接并信任该指纹",
-                        key.key_type, key.fingerprint
-                    ),
-                    None => message,
-                });
-            }
-        };
+    let cache_key = format!(
+        "{}|{}|{}",
+        host.id,
+        jumps.iter().map(|j| j.id.as_str()).collect::<Vec<_>>().join(","),
+        method
+    );
+    let cached = {
+        let map = exec_handles().lock().await;
+        map.get(&cache_key).cloned()
+    };
+    let session = match cached {
+        Some(entry) => entry.target.clone(),
+        None => {
+            let chain =
+                match connect_host_chain(db_state, &host, &jumps, &method, password, None, None)
+                    .await
+                {
+                    Ok(chain) => chain,
+                    Err(failure) => {
+                        let message = failure
+                            .message
+                            .unwrap_or_else(|| "SSH 连接失败".to_string());
+                        return Err(match failure.host_key {
+                            Some(key) => format!(
+                                "{message}。主机指纹：{} {}，请先在终端连接并信任该指纹",
+                                key.key_type, key.fingerprint
+                            ),
+                            None => message,
+                        });
+                    }
+                };
+            let target = Arc::new(chain.target);
+            let jumps = chain.jumps.into_iter().map(Arc::new).collect::<Vec<_>>();
+            let entry = Arc::new(CachedExec { target: target.clone(), _jumps: jumps });
+            exec_handles().lock().await.insert(cache_key.clone(), entry);
+            target
+        }
+    };
 
     let mut channel = session
         .channel_open_session()
@@ -893,6 +941,76 @@ pub(crate) async fn exec_on_host(
     Ok(out)
 }
 
+fn os_key(text: &str) -> &'static str {
+    let lower = text.to_lowercase();
+    if lower.contains("id=ubuntu") {
+        "ubuntu"
+    } else if lower.contains("id=debian") {
+        "debian"
+    } else if lower.contains("id=centos")
+        || lower.contains("id=rhel")
+        || lower.contains("id=rocky")
+        || lower.contains("id=almalinux")
+        || lower.contains("centos")
+        || lower.contains("red hat")
+    {
+        "centos"
+    } else if lower.contains("id=raspbian") || lower.contains("raspberry") {
+        "raspberrypi"
+    } else if lower.contains("id=alpine") || lower.contains("alpine") {
+        "alpine"
+    } else {
+        ""
+    }
+}
+
+#[tauri::command]
+pub async fn detect_host_os(
+    db_state: tauri::State<'_, crate::host_commands::DbState>,
+    host_id: String,
+) -> Result<String, String> {
+    let out = exec_on_host(
+        db_state.inner(),
+        &host_id,
+        "cat /etc/os-release 2>/dev/null",
+        Duration::from_secs(10),
+    )
+    .await?;
+    let os = os_key(&out);
+    if os.is_empty() {
+        return Ok(String::new());
+    }
+    let numeric_id = host_id
+        .parse::<i64>()
+        .map_err(|_| "无效的主机 id".to_string())?;
+    let conn = db_state
+        .db
+        .lock()
+        .map_err(|_| "数据库繁忙".to_string())?;
+    db::set_host_os(&conn, numeric_id, os)?;
+    Ok(os.to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::os_key;
+
+    #[test]
+    fn identifies_centos_family() {
+        assert_eq!(
+            os_key("ID=\"centos\"\nID_LIKE=\"rhel fedora\"\n"),
+            "centos"
+        );
+        assert_eq!(os_key("ID=rocky\n"), "centos");
+    }
+
+    #[test]
+    fn identifies_ubuntu_and_debian() {
+        assert_eq!(os_key("ID=ubuntu\nID_LIKE=debian\n"), "ubuntu");
+        assert_eq!(os_key("ID=debian\n"), "debian");
+    }
+}
+
 #[tauri::command]
 pub async fn ssh_test(
     _db_state: tauri::State<'_, crate::host_commands::DbState>,
@@ -937,6 +1055,7 @@ pub async fn ssh_test(
         status: "idle".into(),
         lat: 0,
         key: String::new(),
+        updated_at: String::new(),
         has_secret: false,
     };
     // Probe the host key first, then reconnect accepting that key. This tests

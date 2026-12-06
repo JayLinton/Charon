@@ -1,4 +1,4 @@
-﻿<div align="center">
+<div align="center">
 
 <a href="README.en.md">English</a> · <b>简体中文</b>
 
@@ -18,7 +18,7 @@ Windows 上的现代化 SSH 客户端：真实终端、SFTP、端口转发、加
 ![React](https://img.shields.io/badge/React-18-61DAFB?style=flat-square&logo=react&logoColor=black)
 ![TypeScript](https://img.shields.io/badge/TypeScript-5.9-3178C6?style=flat-square&logo=typescript&logoColor=white)
 ![Windows](https://img.shields.io/badge/Windows-10%20%2F%2011-0078D4?style=flat-square&logo=windows&logoColor=white)
-![Version](https://img.shields.io/badge/version-0.1.17-2EA44F?style=flat-square)
+![Version](https://img.shields.io/badge/version-0.4.0-2EA44F?style=flat-square)
 
 </div>
 
@@ -41,13 +41,13 @@ Charon 想同时做到两边：
 
 | 模块 | 能力 |
 | --- | --- |
-| **主机管理** | 新增 / 编辑 / 删除 / 分组 / 搜索 / 网格与列表视图；主机、分组、排序全部持久化到 SQLite |
+| **主机管理** | 新增 / 编辑 / 删除 / 分组 / 搜索 / 网格与列表视图；列表按日期分组，主机卡片可拖动排序；主机、分组、排序全部持久化到 SQLite |
 | **凭据安全** | 密码和私钥口令存入 Windows Credential Manager；数据库只保存主机配置和私钥路径 |
-| **真实 SSH** | 密码、私钥（可选口令）、Windows OpenSSH Agent 三种认证；SHA256 主机指纹校验与变更告警 |
+| **真实 SSH** | 密码、私钥（可选口令）、Windows OpenSSH Agent 三种认证；未配置私钥时自动尝试 `~/.ssh/id_ed25519` / `id_rsa`；SHA256 主机指纹校验与变更告警 |
 | **跳板机** | 多级 ProxyJump（最多 8 级）；每一跳与目标机分别校验指纹，分别使用各自保存的认证方式 |
 | **终端** | xterm.js、256 色、分屏（左右 / 上下）、广播输入、滚动缓冲、断线重连、自动重连 |
 | **终端体验** | 复制粘贴快捷键、右键复制/粘贴、可点击超链接、`Ctrl+F` 查找、命令块复制 |
-| **SFTP** | 本地与远端目录真实浏览、上传 / 下载、传输队列、进度、取消、新建 / 重命名 / 删除 |
+| **SFTP** | 本地与远端目录真实浏览、上传 / 下载、传输队列、进度、取消、新建 / 重命名 / 删除；右侧面板可直接浏览当前主机并上传 / 下载 |
 | **端口转发** | 本地转发、远端转发、动态 SOCKS5；规则持久化，运行状态实时显示 |
 | **会话审计** | 录制输入输出、会话事件、导出 JSON 审计日志；录制前给出敏感信息提示 |
 | **加密同步** | AES-256-GCM + Argon2id 加密备份；支持本地文件、WebDAV、GitHub Gist |
@@ -118,7 +118,7 @@ pnpm tauri build
 输出：
 
 ```text
-src-tauri/target/release/bundle/nsis/Charon_0.1.17_x64-setup.exe
+src-tauri/target/release/bundle/nsis/Charon_0.4.0_x64-setup.exe
 ```
 
 安装包也可以从 GitHub Releases 获取；如果暂未发布，使用上面的源码构建即可。

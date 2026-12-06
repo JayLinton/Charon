@@ -226,10 +226,213 @@ printf "__INFO__\n"; uname -sr; nproc; grep -m1 PRETTY_NAME /etc/os-release; cat
     })
 }
 
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ProcessItem {
+    pub pid: u32,
+    pub user: String,
+    pub stat: String,
+    pub cpu: f64,
+    pub mem: f64,
+    pub command: String,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct InterfaceItem {
+    pub name: String,
+    pub address: String,
+    pub rx: f64,
+    pub tx: f64,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ListenPort {
+    pub port: u16,
+    pub process: String,
+    pub connections: u32,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct NetworkInfo {
+    pub interfaces: Vec<InterfaceItem>,
+    pub ports: Vec<ListenPort>,
+}
+
+fn parse_processes(text: &str) -> Vec<ProcessItem> {
+    let mut out = Vec::new();
+    for line in text.lines().take(60) {
+        let mut fields = line.split_whitespace();
+        let Some(pid) = fields.next().and_then(|v| v.parse::<u32>().ok()) else {
+            continue;
+        };
+        let user = fields.next().unwrap_or("").to_string();
+        let stat = fields.next().unwrap_or("").to_string();
+        let cpu = fields.next().and_then(|v| v.parse().ok()).unwrap_or(0.0);
+        let mem = fields.next().and_then(|v| v.parse().ok()).unwrap_or(0.0);
+        let command = fields.collect::<Vec<_>>().join(" ");
+        if command.is_empty() {
+            continue;
+        }
+        out.push(ProcessItem {
+            pid,
+            user,
+            stat,
+            cpu,
+            mem,
+            command,
+        });
+    }
+    out
+}
+
+fn parse_network(text: &str) -> NetworkInfo {
+    let mut interfaces: Vec<InterfaceItem> = Vec::new();
+    let mut dev: std::collections::HashMap<String, (f64, f64)> = std::collections::HashMap::new();
+    let mut section = "";
+    for line in text.lines() {
+        let line = line.trim();
+        if line == "__IF__" || line == "__DEV__" || line == "__PORT__" {
+            section = line;
+            continue;
+        }
+        if section == "__IF__" {
+            let Some((_head, rest)) = line.split_once(':') else {
+                continue;
+            };
+            let name = rest.split_whitespace().next().unwrap_or("").to_string();
+            let address = rest
+                .split_whitespace()
+                .zip(rest.split_whitespace().skip(1))
+                .find(|(a, _)| *a == "inet")
+                .map(|(_, v)| v.to_string())
+                .unwrap_or_default();
+            if !name.is_empty() {
+                interfaces.push(InterfaceItem {
+                    name,
+                    address,
+                    rx: 0.0,
+                    tx: 0.0,
+                });
+            }
+        } else if section == "__DEV__" {
+            if !line.contains(':') {
+                continue;
+            }
+            let (name, values) = line.split_once(':').unwrap();
+            let nums: Vec<f64> = values
+                .split_whitespace()
+                .filter_map(|v| v.parse().ok())
+                .collect();
+            let rx = nums.first().copied().unwrap_or(0.0);
+            let tx = nums.get(8).copied().unwrap_or(0.0);
+            dev.insert(name.trim().to_string(), (rx, tx));
+        }
+    }
+    for item in &mut interfaces {
+        if let Some((rx, tx)) = dev.get(&item.name) {
+            item.rx = (rx / 1048576.0 * 10.0).round() / 10.0;
+            item.tx = (tx / 1048576.0 * 10.0).round() / 10.0;
+        }
+    }
+    let mut ports: Vec<ListenPort> = Vec::new();
+    section = "";
+    for line in text.lines() {
+        let line = line.trim();
+        if line == "__PORT__" {
+            section = "__PORT__";
+            continue;
+        }
+        if section != "__PORT__" || !line.starts_with("tcp") && !line.starts_with("udp") {
+            continue;
+        }
+        let fields: Vec<&str> = line.split_whitespace().collect();
+        let Some(local) = fields.get(4).or_else(|| fields.get(3)) else {
+            continue;
+        };
+        let Some(port) = local.rsplit(':').next().and_then(|v| v.parse::<u16>().ok()) else {
+            continue;
+        };
+        let process = line
+            .split("users:((\"")
+            .nth(1)
+            .and_then(|v| v.split('"').next())
+            .unwrap_or("—")
+            .to_string();
+        if let Some(existing) = ports.iter_mut().find(|p| p.port == port && p.process == process) {
+            existing.connections += 1;
+        } else {
+            ports.push(ListenPort {
+                port,
+                process,
+                connections: 1,
+            });
+        }
+    }
+    ports.sort_by_key(|p| p.port);
+    NetworkInfo { interfaces, ports }
+}
+
+#[tauri::command]
+pub async fn monitor_processes(
+    db_state: State<'_, DbState>,
+    host_id: String,
+) -> Result<Vec<ProcessItem>, String> {
+    let text = exec_on_host(
+        &db_state,
+        &host_id,
+        "ps -eo pid=,user=,stat=,pcpu=,pmem=,comm= --sort=-pcpu | head -n 40",
+        Duration::from_secs(12),
+    )
+    .await?;
+    Ok(parse_processes(&text))
+}
+
+#[tauri::command]
+pub async fn monitor_network(
+    db_state: State<'_, DbState>,
+    host_id: String,
+) -> Result<NetworkInfo, String> {
+    let text = exec_on_host(
+        &db_state,
+        &host_id,
+        "printf '__IF__\\n'; ip -o -4 addr show 2>/dev/null; printf '__DEV__\\n'; cat /proc/net/dev 2>/dev/null; printf '__PORT__\\n'; ss -H -tulnp 2>/dev/null",
+        Duration::from_secs(12),
+    )
+    .await?;
+    Ok(parse_network(&text))
+}
+
 #[cfg(test)]
 mod tests {
     use super::cpu_pair;
     use super::format_uptime;
+    use super::parse_network;
+    use super::parse_processes;
+
+    #[test]
+    fn parses_process_rows() {
+        let rows = parse_processes(" 1 root S 0.1 1.2 systemd\n 42 deploy R 12.5 3.4 nginx: worker\n");
+        assert_eq!(rows.len(), 2);
+        assert_eq!(rows[1].pid, 42);
+        assert_eq!(rows[1].command, "nginx: worker");
+        assert!((rows[1].cpu - 12.5).abs() < 0.01);
+    }
+
+    #[test]
+    fn parses_network_rows() {
+        let text = "__IF__\n2: eth0    inet 10.0.0.5/24 brd 10.0.0.255 scope global eth0\n__DEV__\n  eth0: 1048576 0 0 0 0 0 0 0 2097152 0 0 0 0 0 0 0\n__PORT__\ntcp LISTEN 0 4096 0.0.0.0:22 0.0.0.0:* users:((\"sshd\",pid=1,fd=3))\n";
+        let net = parse_network(text);
+        assert_eq!(net.interfaces.len(), 1);
+        assert_eq!(net.interfaces[0].name, "eth0");
+        assert_eq!(net.interfaces[0].address, "10.0.0.5/24");
+        assert_eq!(net.interfaces[0].rx, 1.0);
+        assert_eq!(net.ports.len(), 1);
+        assert_eq!(net.ports[0].port, 22);
+        assert_eq!(net.ports[0].process, "sshd");
+    }
 
     #[test]
     fn computes_cpu_from_two_samples() {

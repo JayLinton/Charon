@@ -89,6 +89,7 @@ pub struct HostDto {
     pub status: String,
     pub lat: i64,
     pub key: String,
+    pub updated_at: String,
     #[serde(default)]
     pub has_secret: bool,
 }
@@ -146,11 +147,12 @@ fn map_row(row: &Row) -> rusqlite::Result<HostDto> {
         status: row.get(11)?,
         lat: 0,
         key: String::new(),
+        updated_at: row.get(14)?,
         has_secret: false,
     })
 }
 
-const SELECT: &str = "SELECT id,name,host,port,username,protocol,auth_method,group_name,tags,note,os,status,key_path,jump_host_id FROM hosts";
+const SELECT: &str = "SELECT id,name,host,port,username,protocol,auth_method,group_name,tags,note,os,status,key_path,jump_host_id,updated_at FROM hosts";
 
 pub fn open(path: &Path) -> Result<Connection, String> {
     if let Some(parent) = path.parent() {
@@ -162,7 +164,6 @@ pub fn open(path: &Path) -> Result<Connection, String> {
     conn.pragma_update(None, "journal_mode", "WAL")
         .map_err(|e| e.to_string())?;
     migrate(&conn)?;
-    seed(&conn)?;
     Ok(conn)
 }
 
@@ -213,6 +214,18 @@ pub fn list(conn: &Connection) -> Result<Vec<HostDto>, String> {
     let rows = stmt.query_map([], map_row).map_err(|e| e.to_string())?;
     rows.collect::<rusqlite::Result<Vec<_>>>()
         .map_err(|e| e.to_string())
+}
+
+pub fn reorder(conn: &Connection, ids: &[String]) -> Result<(), String> {
+    let tx = conn.unchecked_transaction().map_err(|e| e.to_string())?;
+    for (i, id) in ids.iter().enumerate() {
+        tx.execute(
+            "UPDATE hosts SET sort=?1 WHERE id=?2",
+            params![i as i64, id],
+        )
+        .map_err(|e| e.to_string())?;
+    }
+    tx.commit().map_err(|e| e.to_string())
 }
 
 pub fn get(conn: &Connection, id: i64) -> Result<Option<HostDto>, String> {
@@ -286,7 +299,7 @@ pub fn create(conn: &Connection, input: &HostInput) -> Result<HostDto, String> {
             non_empty(input.group.as_ref()).unwrap_or_else(|| "未分组".into()),
             text(input.tags.as_ref()),
             text(input.note.as_ref()),
-            "ubuntu",
+            "",
             next_sort,
             text(input.key_path.as_ref()),
             jump_id,
@@ -352,6 +365,15 @@ pub fn delete(conn: &Connection, id: i64) -> Result<(), String> {
         )
         .map_err(|e| e.to_string())?;
     }
+    Ok(())
+}
+
+pub fn set_host_os(conn: &Connection, id: i64, os: &str) -> Result<(), String> {
+    conn.execute(
+        "UPDATE hosts SET os=?1 WHERE id=?2",
+        params![os, id],
+    )
+    .map_err(|e| e.to_string())?;
     Ok(())
 }
 
@@ -484,6 +506,7 @@ pub fn delete_known_host(
     Ok(())
 }
 
+#[cfg(test)]
 pub fn seed(conn: &Connection) -> Result<(), String> {
     let count: i64 = conn
         .query_row("SELECT COUNT(*) FROM hosts", [], |r| r.get(0))

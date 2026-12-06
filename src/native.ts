@@ -186,6 +186,36 @@ export async function deleteHost(id: string): Promise<void> {
   await invoke("delete_host", { id });
 }
 
+export async function reorderHosts(ids: string[]): Promise<void> {
+  if (!isTauri()) throw new Error("主机数据库仅在桌面端可用");
+  await invoke("reorder_hosts", { ids });
+}
+
+export interface GroupInfo {
+  name: string;
+  count: number;
+}
+
+export async function listGroups(): Promise<GroupInfo[]> {
+  if (!isTauri()) return [];
+  return invoke<GroupInfo[]>("list_groups");
+}
+
+export async function createGroup(name: string): Promise<void> {
+  if (!isTauri()) return;
+  await invoke("create_group", { name });
+}
+
+export async function renameGroup(oldName: string, newName: string): Promise<void> {
+  if (!isTauri()) return;
+  await invoke("rename_group", { oldName, newName });
+}
+
+export async function deleteGroup(name: string): Promise<void> {
+  if (!isTauri()) return;
+  await invoke("delete_group", { name });
+}
+
 export async function sshTest(
   hostId: string | undefined,
   host: string,
@@ -198,6 +228,15 @@ export async function sshTest(
 ): Promise<string> {
   if (!isTauri()) throw new Error("SSH 仅在桌面端可用");
   return invoke<string>("ssh_test", { hostId, host, port, user, authMethod, password, keyPath, passphrase });
+}
+
+export async function detectHostOs(hostId: string): Promise<string> {
+  if (!isTauri()) return "";
+  try {
+    return await invoke<string>("detect_host_os", { hostId });
+  } catch {
+    return "";
+  }
 }
 
 export async function sshConnect(
@@ -764,6 +803,43 @@ export interface MonitorStats {
 export async function monitorStats(hostId: string): Promise<MonitorStats> {
   if (!isTauri()) throw new Error("监控数据仅在桌面端可用");
   return invoke<MonitorStats>("monitor_stats", { hostId });
+}
+
+export interface ProcessItem {
+  pid: number;
+  user: string;
+  stat: string;
+  cpu: number;
+  mem: number;
+  command: string;
+}
+
+export interface InterfaceItem {
+  name: string;
+  address: string;
+  rx: number;
+  tx: number;
+}
+
+export interface ListenPort {
+  port: number;
+  process: string;
+  connections: number;
+}
+
+export interface NetworkInfo {
+  interfaces: InterfaceItem[];
+  ports: ListenPort[];
+}
+
+export async function monitorProcesses(hostId: string): Promise<ProcessItem[]> {
+  if (!isTauri()) return [];
+  return invoke<ProcessItem[]>("monitor_processes", { hostId });
+}
+
+export async function monitorNetwork(hostId: string): Promise<NetworkInfo> {
+  if (!isTauri()) return { interfaces: [], ports: [] };
+  return invoke<NetworkInfo>("monitor_network", { hostId });
 }
 
 export interface DockerContainer {

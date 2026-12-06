@@ -89,3 +89,9 @@ pub fn delete_host(state: State<'_, DbState>, id: String) -> Result<(), String> 
     secrets::delete(&host_id.to_string())?;
     Ok(())
 }
+
+#[tauri::command]
+pub fn reorder_hosts(state: State<'_, DbState>, ids: Vec<String>) -> Result<(), String> {
+    let conn = lock(&state)?;
+    db::reorder(&conn, &ids)
+}

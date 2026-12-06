@@ -14,6 +14,7 @@ mod ai;
 mod db;
 mod docker;
 mod forward;
+mod groups;
 mod host_commands;
 mod known_hosts;
 mod local;
@@ -188,13 +189,19 @@ pub fn run() {
             host_commands::create_host,
             host_commands::update_host,
             host_commands::delete_host,
+            host_commands::reorder_hosts,
             host_commands::save_host_secret,
+            groups::list_groups,
+            groups::create_group,
+            groups::rename_group,
+            groups::delete_group,
             known_hosts::list_known_hosts,
             known_hosts::delete_known_host,
             known_hosts::import_known_hosts,
             known_hosts::export_known_hosts,
             ssh::ssh_connect,
             ssh::ssh_test,
+            ssh::detect_host_os,
             ssh::ssh_write,
             ssh::ssh_resize,
             ssh::ssh_disconnect,
@@ -242,7 +249,9 @@ pub fn run() {
             docker::docker_list,
             docker::docker_action,
             docker::docker_logs,
-            monitor::monitor_stats
+            monitor::monitor_stats,
+            monitor::monitor_processes,
+            monitor::monitor_network
         ])
         .setup(|app| {
             if let Err(error) = logging::init(app.handle()) {

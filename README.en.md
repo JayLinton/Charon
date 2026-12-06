@@ -1,4 +1,4 @@
-﻿<div align="center">
+<div align="center">
 
 <a href="README.md">简体中文</a> · <b>English</b>
 
@@ -18,7 +18,7 @@ an AI assistant and remote monitoring — all inside a single native window.
 ![React](https://img.shields.io/badge/React-18-61DAFB?style=flat-square&logo=react&logoColor=black)
 ![TypeScript](https://img.shields.io/badge/TypeScript-5.9-3178C6?style=flat-square&logo=typescript&logoColor=white)
 ![Windows](https://img.shields.io/badge/Windows-10%20%2F%2011-0078D4?style=flat-square&logo=windows&logoColor=white)
-![Version](https://img.shields.io/badge/version-0.1.17-2EA44F?style=flat-square)
+![Version](https://img.shields.io/badge/version-0.4.0-2EA44F?style=flat-square)
 
 </div>
 
@@ -48,11 +48,11 @@ Charon tries to be both:
 | --- | --- |
 | **Hosts** | Create, edit, delete, group, search; grid and list views; hosts, groups and ordering persist in SQLite |
 | **Credentials** | Passwords and key passphrases go to Windows Credential Manager; the database keeps only host config and key paths |
-| **Real SSH** | Password, private key (optional passphrase) and Windows OpenSSH Agent; SHA256 host-key verification with change warnings |
+| **Real SSH** | Password, private key (optional passphrase) and Windows OpenSSH Agent; falls back to `~/.ssh/id_ed25519` / `id_rsa` when no key is set; SHA256 host-key verification with change warnings |
 | **Jump hosts** | Multi-hop ProxyJump (up to 8 hops); every hop and the target verify host keys separately and use their own saved credentials |
 | **Terminal** | xterm.js, 256 colors, split panes (horizontal / vertical), broadcast input, scrollback, reconnect and auto-reconnect |
 | **Terminal UX** | Copy/paste shortcuts, right-click copy or paste, clickable links, `Ctrl+F` find, command-block copy |
-| **SFTP** | Real local and remote browsing, upload/download, transfer queue, progress, cancel, mkdir/rename/delete |
+| **SFTP** | Real local and remote browsing, upload/download, transfer queue, progress, cancel, mkdir/rename/delete; the right panel browses the active host directly |
 | **Port forwarding** | Local, remote and dynamic SOCKS5; rules persist and show live status |
 | **Session audit** | Record input/output and session events, export JSON audit logs, with a sensitive-data warning |
 | **Encrypted sync** | AES-256-GCM + Argon2id vault; local file, WebDAV and GitHub Gist providers |
@@ -132,7 +132,7 @@ pnpm tauri build
 Output:
 
 ```text
-src-tauri/target/release/bundle/nsis/Charon_0.1.17_x64-setup.exe
+src-tauri/target/release/bundle/nsis/Charon_0.4.0_x64-setup.exe
 ```
 
 The installer may also be available from GitHub Releases. If no release is published yet, use the

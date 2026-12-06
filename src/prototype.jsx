@@ -25,9 +25,17 @@ import {
   createForwardRule,
   deleteForwardRule,
   deleteHost,
+  reorderHosts,
+  detectHostOs,
+  listGroups,
+  createGroup,
+  renameGroup,
+  deleteGroup,
   deleteKnownHost,
   dockerAction,
   dockerList,
+  monitorNetwork,
+  monitorProcesses,
   monitorStats,
   dockerLogs,
   hideWindow,
@@ -56,6 +64,7 @@ import {
   sftpDownload,
   sftpList,
   sftpMkdir,
+  sftpPickDownload,
   sftpPickUpload,
   sftpRemove,
   sftpRename,
@@ -138,10 +147,15 @@ const EN={
  '快捷命令':'Quick Commands','日志':'Logs',
  '切换到浅色':'Switch to light','切换到深色':'Switch to dark','已同步 · WebDAV + Gist':'Synced · WebDAV + Gist',
  '最小化':'Minimize','最大化':'Maximize','还原':'Restore','关闭':'Close',
- '全部主机':'All Hosts','新建主机':'New Host','搜索名称、IP 或标签':'Search name, IP or tag',
+ '全部主机':'All Hosts','新建主机':'New Host','请先添加主机':'Add a host first','搜索名称、IP 或标签':'Search name, IP or tag',
  '全部':'All','在线':'Online','离线':'Offline','紧凑':'Compact','舒适':'Comfortable','排序':'Sort','卡片视图':'Grid view','列表视图':'List view',
+ '分组管理':'Group management','导入':'Import','隐私模式':'Privacy mode','导入主机将在后续版本提供':'Host import is coming soon','隐私模式将在后续版本提供':'Privacy mode is coming soon',
+ '新分组名称':'New group name','添加':'Add','保存':'Save','取消':'Cancel','重命名':'Rename','删除':'Delete','还没有分组':'No groups yet','完成':'Done',
+  '删除分组':'Delete group','组内主机会移到「未分组」。':'Its hosts will move to Ungrouped.',
+  '删除主机':'Delete host','删除后无法恢复，已保存的凭据也会一并移除。':'This cannot be undone. The saved credential will also be removed.',
  '没有匹配的主机':'No matching hosts','连接':'Connect','生产':'Production','预发':'Staging','本机':'Local',
  '基础':'General','终端':'Terminal','快捷键':'Shortcuts','安全':'Security','账号':'Account','云同步':'Sync','关于':'About',
+ '你':'You','选中文本':'Selection','终端可见':'Visible terminal','本轮回答会参考当前终端上下文':'This reply will use the current terminal context',
  '界面、字体与启动行为':'Interface, fonts and startup','外观、输入与回滚':'Appearance, input and scrollback',
  '全部可自定义':'Fully customizable','锁定、密钥与确认':'Lock, keys and confirmations',
  '登录、设备与订阅':'Sign-in, devices and plan','GitHub Gist、WebDAV、加密与恢复':'GitHub Gist, WebDAV, encryption and recovery',
@@ -272,7 +286,7 @@ const EN={
  '自定义':'Custom','自定义配置':'Custom configuration','添加':'Add','更换':'Change',
  '分屏':'Split','左右分屏':'Split left / right','上下分屏':'Split top / bottom','关闭分屏':'Close split','广播输入':'Broadcast input',
  '快捷指令':'Quick commands','推送到当前会话':'Send to this session','已执行':'Sent',
- '历史命令':'Command history','已保存':'Saved','最近执行':'Recent commands','今天':'today',
+ '历史命令':'Command history','已保存':'Saved','最近执行':'Recent commands','今天':'Today','昨天':'Yesterday','更早':'Earlier',
  '条 · 点击运行':'saved · click to run',
  '使用已保存的凭据':'Use saved credentials','口令已存入钥匙串':'passphrase stored in Keychain',
  '调整连接参数':'Adjust connection','传输队列':'Transfers','打开 SFTP':'Open SFTP',
@@ -288,6 +302,7 @@ const EN={
  '已推送':'pushed','逐字段合并':'Merge fields','应用并同步':'Apply and sync','较新':'Newer',
  '检测到 1 个连接错误':'1 connection error detected','诊断':'Diagnose','诊断这个错误':'Diagnose this error',
  '正在生成':'Generating','停止':'Stop','字段':'Field','取消':'Cancel',
+ '为什么 nginx 返回 502？':'Why does nginx return 502?','检查磁盘占用':'Check disk usage','生成 systemd unit':'Generate a systemd unit',
  '选择主机':'Select host','未连接':'Not connected','刷新':'Refresh','正在读取远端目录…':'Reading remote directory…',
  '此目录为空':'This directory is empty','请选择主机':'Select a host','连接失败':'Connection failed',
  '新建文件夹':'New folder','重命名':'Rename','名称':'Name','输入名称':'Enter a name','确定':'OK',
@@ -303,13 +318,14 @@ const EN={
  '用户 / 系统':'User / System','I/O 等待':'I/O wait','负载 (1/5/15m)':'Load (1/5/15m)',
  '内存':'Memory','已用':'Used','缓存':'Cache','缓冲':'Buffers','空闲':'Free','总量':'Total','可用':'Available',
  '历史趋势':'History','交换空间':'Swap','换入':'Swap in','换出':'Swap out','收起详情':'Collapse','展开详情':'Expand',
- '网络下行':'Network download','磁盘使用':'Disk usage','上行':'Upload','全部接口':'All interfaces','实时流量':'Live traffic',
+ '网络下行':'Network download','磁盘使用':'Disk usage','上行':'Upload','全部接口':'All interfaces','实时流量':'Live traffic','样本':'Sample',
  '接收':'Receive','发送':'Send','累计':'Total','接口':'Interfaces','监听端口':'Listening ports','连接':'connections',
- '全部':'All','运行中':'Running','休眠':'Sleeping','僵尸':'Zombie','我的':'Mine','列表':'List','树状':'Tree','进程':'Process',
+ '全部':'All','运行':'Running','运行中':'Running','休眠':'Sleeping','僵尸':'Zombie','我的':'Mine','列表':'List','树状':'Tree','进程':'Process',
  '内存':'Memory','显示':'Showing','按住 Ctrl 多选':'Hold Ctrl to multi-select','名称、PID 或用户':'Name, PID or user',
- '个':'','开机以来':'Since boot',
+ '正在读取进程…':'Reading processes…','正在读取网络接口…':'Reading interfaces…','没有监听的端口':'No listening ports',
+ '连接':'Connections','个':'','开机以来':'Since boot',
  '文件管理':'File manager','支持点击勾选、右键菜单与拖拽传输':'Click to select, right-click for menu, or drag to transfer',
- '更多':'More','搜索':'Search','取消选择':'Clear selection','修改时间':'Modified','大小':'Size','种类':'Type',
+ '更多':'More','即将上线':'Coming soon','搜索':'Search','取消选择':'Clear selection','修改时间':'Modified','大小':'Size','种类':'Type',
  '正在读取本地目录…':'Reading local directory…','本地':'Local','项':'items','个目录':'folders',
  '后退':'Back','前进':'Forward','上一级':'Up one level','编辑路径':'Edit path','传到远程':'Transfer to remote','传到本机':'Transfer to local',
  '文件夹':'Folder','文件':'File','已上传':'Uploaded','已下载':'Downloaded','本地已存在':'Already exists locally','覆盖？':'Overwrite?',
@@ -329,21 +345,7 @@ const EN={
 };
 const useT=()=>{const l=useLang();return zh=>(l==='en'?(EN[zh]||zh):zh);};
 
-const DEMO_GROUPS=[
-  {name:'生产',hosts:[
-    {id:'web-01',name:'web-01.edge',ip:'10.24.8.11',port:22,user:'root',status:'live',lat:24,key:'ferry@studio',tag:'nginx',os:'ubuntu'},
-    {id:'web-02',name:'web-02.edge',ip:'10.24.8.12',port:22,user:'root',status:'live',lat:31,key:'ferry@studio',tag:'nginx',os:'ubuntu'},
-    {id:'db',name:'db-primary',ip:'10.24.8.40',port:22,user:'root',status:'idle',lat:9,key:'ferry@studio',tag:'postgres',os:'debian'},
-  ]},
-  {name:'预发',hosts:[
-    {id:'stg-api',name:'stg-api',ip:'10.24.9.21',port:22,user:'deploy',status:'off',lat:22,key:'ferry@work',tag:'k8s',os:'centos'},
-    {id:'stg-wk',name:'stg-worker',ip:'10.24.9.22',port:22,user:'deploy',status:'idle',lat:27,key:'ferry@work',tag:'k8s',os:'centos'},
-  ]},
-  {name:'本机',hosts:[
-    {id:'nas',name:'nas.local',ip:'192.168.1.8',port:22,user:'ferry',status:'live',lat:2,key:'ferry@nas',tag:'sftp',os:'debian'},
-    {id:'rpi',name:'rpi-4',ip:'192.168.1.12',port:22,user:'pi',status:'idle',lat:3,key:'ferry@nas',tag:'',os:'raspberrypi'},
-  ]},
-];
+const DEMO_GROUPS=[];
 const GROUP_ORDER=['生产','预发','本机'];
 let GROUPS=DEMO_GROUPS;
 let ALL=GROUPS.flatMap(g=>g.hosts.map(h=>({...h,group:g.name})));
@@ -366,9 +368,10 @@ function applyHostRows(rows){
   ALL=rows.map(r=>({
     id:String(r.id),name:r.name,ip:r.ip,port:Number(r.port)||22,user:r.user,
     status:r.status||'idle',lat:Number(r.lat)||0,key:r.key||'',
-    tag:r.tag||r.tags||'',os:r.os||'ubuntu',group:r.group||'未分组',
+    tag:r.tag||r.tags||'',os:r.os||'',group:r.group||'未分组',
     protocol:r.protocol||'ssh',authMethod:r.authMethod||r.auth_method||'password',
     keyPath:r.keyPath||'',jumpHostId:r.jumpHostId||'',note:r.note||'',tags:r.tags||r.tag||'',hasSecret:!!r.hasSecret,
+    updatedAt:r.updatedAt||'',
   }));
   const names=[...new Set(ALL.map(h=>h.group))];
   names.sort((a,b)=>{
@@ -382,12 +385,30 @@ function clearHostRows(){
   ALL=[];GROUPS=[];byId=()=>undefined;
 }
 const OS_PATHS={"ubuntu": "M17.61.455a3.41 3.41 0 0 0-3.41 3.41 3.41 3.41 0 0 0 3.41 3.41 3.41 3.41 0 0 0 3.41-3.41 3.41 3.41 0 0 0-3.41-3.41zM12.92.8C8.923.777 5.137 2.941 3.148 6.451a4.5 4.5 0 0 1 .26-.007 4.92 4.92 0 0 1 2.585.737A8.316 8.316 0 0 1 12.688 3.6 4.944 4.944 0 0 1 13.723.834 11.008 11.008 0 0 0 12.92.8zm9.226 4.994a4.915 4.915 0 0 1-1.918 2.246 8.36 8.36 0 0 1-.273 8.303 4.89 4.89 0 0 1 1.632 2.54 11.156 11.156 0 0 0 .559-13.089zM3.41 7.932A3.41 3.41 0 0 0 0 11.342a3.41 3.41 0 0 0 3.41 3.409 3.41 3.41 0 0 0 3.41-3.41 3.41 3.41 0 0 0-3.41-3.41zm2.027 7.866a4.908 4.908 0 0 1-2.915.358 11.1 11.1 0 0 0 7.991 6.698 11.234 11.234 0 0 0 2.422.249 4.879 4.879 0 0 1-.999-2.85 8.484 8.484 0 0 1-.836-.136 8.304 8.304 0 0 1-5.663-4.32zm11.405.928a3.41 3.41 0 0 0-3.41 3.41 3.41 3.41 0 0 0 3.41 3.41 3.41 3.41 0 0 0 3.41-3.41 3.41 3.41 0 0 0-3.41-3.41z", "debian": "M13.88 12.685c-.4 0 .08.2.601.28.14-.1.27-.22.39-.33a3.001 3.001 0 01-.99.05m2.14-.53c.23-.33.4-.69.47-1.06-.06.27-.2.5-.33.73-.75.47-.07-.27 0-.56-.8 1.01-.11.6-.14.89m.781-2.05c.05-.721-.14-.501-.2-.221.07.04.13.5.2.22M12.38.31c.2.04.45.07.42.12.23-.05.28-.1-.43-.12m.43.12l-.15.03.14-.01V.43m6.633 9.944c.02.64-.2.95-.38 1.5l-.35.181c-.28.54.03.35-.17.78-.44.39-1.34 1.22-1.62 1.301-.201 0 .14-.25.19-.34-.591.4-.481.6-1.371.85l-.03-.06c-2.221 1.04-5.303-1.02-5.253-3.842-.03.17-.07.13-.12.2a3.551 3.552 0 012.001-3.501 3.361 3.362 0 013.732.48 3.341 3.342 0 00-2.721-1.3c-1.18.01-2.281.76-2.651 1.57-.6.38-.67 1.47-.93 1.661-.361 2.601.66 3.722 2.38 5.042.27.19.08.21.12.35a4.702 4.702 0 01-1.53-1.16c.23.33.47.66.8.91-.55-.18-1.27-1.3-1.48-1.35.93 1.66 3.78 2.921 5.261 2.3a6.203 6.203 0 01-2.33-.28c-.33-.16-.77-.51-.7-.57a5.802 5.803 0 005.902-.84c.44-.35.93-.94 1.07-.95-.2.32.04.16-.12.44.44-.72-.2-.3.46-1.24l.24.33c-.09-.6.74-1.321.66-2.262.19-.3.2.3 0 .97.29-.74.08-.85.15-1.46.08.2.18.42.23.63-.18-.7.2-1.2.28-1.6-.09-.05-.28.3-.32-.53 0-.37.1-.2.14-.28-.08-.05-.26-.32-.38-.861.08-.13.22.33.34.34-.08-.42-.2-.75-.2-1.08-.34-.68-.12.1-.4-.3-.34-1.091.3-.25.34-.74.54.77.84 1.96.981 2.46-.1-.6-.28-1.2-.49-1.76.16.07-.26-1.241.21-.37A7.823 7.824 0 0017.702 1.6c.18.17.42.39.33.42-.75-.45-.62-.48-.73-.67-.61-.25-.65.02-1.06 0C15.082.73 14.862.8 13.8.4l.05.23c-.77-.25-.9.1-1.73 0-.05-.04.27-.14.53-.18-.741.1-.701-.14-1.431.03.17-.13.36-.21.55-.32-.6.04-1.44.35-1.18.07C9.6.68 7.847 1.3 6.867 2.22L6.838 2c-.45.54-1.96 1.611-2.08 2.311l-.131.03c-.23.4-.38.85-.57 1.261-.3.52-.45.2-.4.28-.6 1.22-.9 2.251-1.16 3.102.18.27 0 1.65.07 2.76-.3 5.463 3.84 10.776 8.363 12.006.67.23 1.65.23 2.49.25-.99-.28-1.12-.15-2.08-.49-.7-.32-.85-.7-1.34-1.13l.2.35c-.971-.34-.57-.42-1.361-.67l.21-.27c-.31-.03-.83-.53-.97-.81l-.34.01c-.41-.501-.63-.871-.61-1.161l-.111.2c-.13-.21-1.52-1.901-.8-1.511-.13-.12-.31-.2-.5-.55l.14-.17c-.35-.44-.64-1.02-.62-1.2.2.24.32.3.45.33-.88-2.172-.93-.12-1.601-2.202l.15-.02c-.1-.16-.18-.34-.26-.51l.06-.6c-.63-.74-.18-3.102-.09-4.402.07-.54.53-1.1.88-1.981l-.21-.04c.4-.71 2.341-2.872 3.241-2.761.43-.55-.09 0-.18-.14.96-.991 1.26-.7 1.901-.88.7-.401-.6.16-.27-.151 1.2-.3.85-.7 2.421-.85.16.1-.39.14-.52.26 1-.49 3.151-.37 4.562.27 1.63.77 3.461 3.011 3.531 5.132l.08.02c-.04.85.13 1.821-.17 2.711l.2-.42M9.54 13.236l-.05.28c.26.35.47.73.8 1.01-.24-.47-.42-.66-.75-1.3m.62-.02c-.14-.15-.22-.34-.31-.52.08.32.26.6.43.88l-.12-.36m10.945-2.382l-.07.15c-.1.76-.34 1.511-.69 2.212.4-.73.65-1.541.75-2.362M12.45.12c.27-.1.66-.05.95-.12-.37.03-.74.05-1.1.1l.15.02M3.006 5.142c.07.57-.43.8.11.42.3-.66-.11-.18-.1-.42m-.64 2.661c.12-.39.15-.62.2-.84-.35.44-.17.53-.2.83", "centos": "M12.076.066L8.883 3.28H3.348v5.434L0 12.01l3.349 3.298v5.39h5.374l3.285 3.236 3.285-3.236h5.43v-5.374L24 12.026l-3.232-3.252V3.321H15.31zm0 .749l2.49 2.506h-1.69v6.441l-.8.805-.81-.815V3.28H9.627zm-8.2 2.991h4.483L6.485 5.692l4.253 4.279v.654H9.94L5.674 6.423l-1.798 1.77zm5.227 0h1.635v5.415l-3.509-3.53zm4.302.043h1.687l1.83 1.842-3.517 3.539zm2.431 0h4.404v4.394l-1.83-1.842-4.241 4.267h-.764v-.69l4.261-4.287zm2.574 3.3l1.83 1.843v1.676h-5.327zm-12.735.013l3.515 3.462H3.876v-1.69zM3.348 9.454v1.697h6.377l.871.858-.782.77H3.35v1.786L.753 12.01zm17.42.068l2.488 2.503-2.533 2.55v-1.796h-6.41l-.75-.754.825-.83h6.38zm-9.502.978l.81.815.186-.188.614-.618v.686h.768l-.825.83.75.754h-.719v.808l-.842-.83-.741.73v-.707h-.7l.781-.77-.188-.186-.682-.672h.788zm-7.39 2.807h5.402l-3.603 3.55-1.798-1.772zm6.154 0h.708v.7l-4.404 4.338 1.852 1.824h-4.31v-4.342l1.798 1.77zm3.348 0h.715l4.317 4.343.186-.187 1.599-1.61v4.316h-4.366l1.853-1.825-.188-.185-4.116-4.054zm1.46 0h5.357v1.798l-1.785 1.796zm-2.83.191l.842.829v6.37h1.691l-2.532 2.495-2.533-2.495h1.79V14.23zm-1.27 1.251v5.42H8.939l-1.852-1.823zm2.64.097l3.552 3.499-1.853 1.825h-1.7z", "raspberrypi": "m19.8955 10.8961-.1726-.3028c.0068-2.1746-1.0022-3.061-2.1788-3.7348.356-.0938.7237-.1711.8245-.6182.6118-.1566.7397-.4398.8011-.7398.16-.1066.6955-.4061.6394-.9211.2998-.2069.4669-.4725.3819-.8487.3222-.3515.407-.6419.2702-.9096.3868-.4805.2152-.7295.05-.9817.2897-.5254.0341-1.0887-.7758-.9944-.3221-.4733-1.0244-.3659-1.133-.3637-.1215-.1519-.2819-.2821-.7755-.219-.3197-.2851-.6771-.2364-1.0458-.0964-.4378-.3403-.7275-.0675-1.0584.0356-.53-.1706-.6513.0631-.9117.1583-.5781-.1203-.7538.1416-1.0309.4182l-.3224-.0063c-.8719.5061-1.305 1.5366-1.4585 2.0664-.1536-.5299-.5858-1.5604-1.4575-2.0664l-.3223.0063C9.942.5014 9.7663.2394 9.1883.3597 8.9279.2646 8.807.0309 8.2766.2015c-.2172-.0677-.417-.2084-.6522-.2012l.0004.0002C7.5017.0041 7.369.049 7.2185.166c-.3688-.1401-.7262-.1887-1.0459.0964-.4936-.0631-.654.0671-.7756.219C5.2887.4791 4.5862.3717 4.264.845c-.8096-.0943-1.0655.4691-.7756.9944-.1653.2521-.3366.5013.05.9819-.1367.2677-.0519.5581.2703.9096-.085.3763.0822.6418.3819.8487-.0561.515.4795.8144.6394.9211.0614.3001.1894.5832.8011.7398.1008.4472.4685.5244.8245.6183-1.1766.6737-2.1856 1.56-2.1788 3.7348l-.1724.3028c-1.3491.8082-2.5629 3.4056-.6648 5.5167.124.6609.3319 1.1355.5171 1.6609.2769 2.117 2.0841 3.1082 2.5608 3.2255.6984.524 1.4423 1.0212 2.449 1.3696.949.964 1.977 1.3314 3.0107 1.3308.0152 0 .0306.0002.0457 0 1.0337.0006 2.0618-.3668 3.0107-1.3308 1.0067-.3483 1.7506-.8456 2.4491-1.3696.4766-.1173 2.2838-1.1085 2.5607-3.2255.1851-.5253.3931-1 .517-1.6609 1.8981-2.1113.6843-4.7089-.6649-5.517zm-1.0386-.3715c-.0704.8759-4.6354-3.0504-3.8472-3.1808 2.1391-.3558 3.9191.896 3.8472 3.1808zm-2.0155 4.3649c-1.1481.7409-2.8025.2626-3.6953-1.0681-.8928-1.3306-.6858-3.0101.4623-3.7509 1.1481-.7409 2.8025-.2627 3.6953 1.068.8927 1.3307.6858 3.0101-.4623 3.751zM13.6591 1.3721c.0396.1967.0843.321.1354.3577.2537-.272.4611-.5506.7878-.8123.0011.1537-.0776.3205.1169.4425.1752-.2356.4119-.4459.7263-.6244-.1514.2611-.026.3404.0554.4486.24-.2059.4681-.4144.9109-.5759-.121.1474-.2902.2914-.1108.4607.2473-.1544.496-.3086 1.0833-.4183-.1323.1475-.4059.295-.2401.4426.3104-.1186.6539-.2047 1.034-.2546-.182.1496-.3337.2963-.1846.4122.3323-.1022.7899-.2398 1.2372-.1212l-.2832.2849c-.0314.0382.6623.0297 1.1202.0364-.167.2321-.3375.4562-.437.8548.0454.0459.2723.0204.4862 0-.2194.4618-.6004.5783-.6893.776.134.1015.32.075.5232.006-.158.3254-.4892.5484-.7509.8123.0662.047.1818.075.4555.0425-.2418.257-.5339.492-.8802.7032.0614.0708.2722.0681.4678.0727-.3136.3069-.7173.466-1.0955.6668.1885.1288.3234.0988.4678.097-.2676.2198-.7225.3342-1.1448.4668.0803.1249.1607.1589.3324.194-.447.2473-1.0873.1343-1.2679.2607.0435.1243.1665.2053.3139.2728-.7197.0418-2.6879-.0262-3.0652-1.5156.7367-.8094 2.0813-1.7593 4.394-2.934-1.7994.6022-3.4229 1.405-4.7817 2.5096-1.5978-.7436-.4965-2.6197.283-3.3645zm-1.6126 5.3718c1.1329-.0123 2.5356.8325 2.53 1.6286-.005.7027-.9851 1.2715-2.5213 1.2607-1.5043-.0177-2.5172-.7148-2.5137-1.3957.003-.5603 1.2282-1.5263 2.505-1.4936zm-5.7646-.6006c.1717-.0351.252-.0692.3323-.194-.4223-.1327-.8772-.247-1.1448-.4668.1444.0018.2792.0318.4678-.097-.3783-.2008-.782-.3599-1.0956-.6668.1955-.0048.4064-.002.4677-.0728-.3462-.2113-.6383-.4463-.8801-.7033.2738.0325.3893.0045.4555-.0425-.2617-.264-.593-.487-.7509-.8123.2032.069.3892.0954.5232-.006-.089-.1977-.47-.3142-.6894-.776.214.0204.4409.0459.4863 0-.0994-.3985-.2698-.6226-.4369-.8547.4579-.0067 1.1516.0018 1.1202-.0364l-.2831-.2849c.4472-.1186.9049.019 1.2371.1213.1492-.1159-.0026-.2626-.1847-.4123.3801.05.7236.1361 1.034.2547.1659-.1476-.1076-.2951-.24-.4426.5872.1097.8361.2639 1.0833.4183.1794-.1694.0103-.3133-.1108-.4607.4428.1615.6709.37.911.5759.0814-.1082.2068-.1875.0554-.4486.3143.1785.5511.3888.7263.6244.1945-.122.1159-.2888.1169-.4426.3267.2618.534.5404.7879.8124.0511-.0366.0959-.161.1354-.3577.7794.7448 1.8807 2.6208.2831 3.3646-1.3589-1.1039-2.9817-1.9064-4.78-2.5086 2.3115 1.174 3.6556 2.1239 4.392 2.9328-.3773 1.4895-2.3455 1.5575-3.0651 1.5157.1473-.0676.2703-.1485.3139-.2728-.1806-.1264-.8209-.0134-1.2679-.2607zm2.8175 1.1334c.7881.1304-3.7769 4.0567-3.8472 3.1809-.0719-2.2846 1.7079-3.5367 3.8472-3.1809zm-4.847 8.7567c-1.1094-.8789-1.4668-3.4529.5901-4.6097 1.2394-.3273.4184 5.051-.5901 4.6097zm4.2656 4.5989c-.6257.3719-2.1452.2187-3.2252-1.3095-.7283-1.2823-.6345-2.5872-.123-2.9705.7648-.4589 1.9464.1609 2.8559 1.2003.7923.9405 1.1536 2.5927.4923 3.0797zm-1.2415-5.6086c-1.1481-.7409-1.3551-2.4203-.4623-3.7511.8928-1.3307 2.5472-1.8089 3.6952-1.068 1.1481.7409 1.3551 2.4203.4623 3.7509-.8926 1.3308-2.5471 1.809-3.6952 1.0682zm4.7948 8.2279c-1.3763.0584-2.7258-1.1105-2.7081-1.5157-.0206-.594 1.6758-1.0578 2.782-1.0306 1.1131-.0479 2.6068.3531 2.6097.8851.0184.5166-1.3547 1.6838-2.6836 1.6612zm2.7584-5.8578c.0081 1.3899-1.226 2.5225-2.7562 2.5299-1.5302.0073-2.7773-1.1135-2.7854-2.5033v-.0265c-.008-1.3899 1.2259-2.5226 2.7562-2.5299 1.5302-.0073 2.7773 1.1134 2.7853 2.5033a.7794.7794 0 0 1 .0001.0265zm3.855 2.0029c-1.186 1.6208-2.7916 1.684-3.3896 1.2325-.6255-.5811-.148-2.3854.7094-3.3747v-.0003c.9812-1.0912 2.0302-1.8037 2.7609-1.2469.4919.4828.7805 2.3008-.0807 3.3894zm1.0724-3.4301c-1.0086.4413-1.8298-4.9372-.5901-4.61 2.0568 1.1569 1.6994 3.731.5901 4.61zm-.0256-8.3279h.2985v-.5304h.2986c.1502 0 .2053.0624.2262.2052.0152.1088.0113.2395.0477.3253h.2984c-.0533-.0763-.0515-.2358-.0571-.3213-.0097-.1373-.0513-.2796-.1977-.3176v-.0037c.1502-.061.2149-.1807.2149-.341 0-.2048-.1539-.3738-.3974-.3738h-.732v1.3573zm.2985-1.1255h.3269c.1333 0 .2054.0573.2054.188 0 .1369-.0721.1942-.2054.1942H20.03v-.3822zm-1.0337.4633c0 .7009.5682 1.2694 1.2695 1.2694s1.2695-.5684 1.2695-1.2694c0-.7013-.5683-1.2697-1.2695-1.2697-.7013 0-1.2695.5684-1.2695 1.2697zm2.3275 0c0 .5845-.4737 1.058-1.058 1.058s-1.058-.4735-1.058-1.058c0-.5849.4737-1.058 1.058-1.058s1.058.4731 1.058 1.058z"};
-const OS_COLOR={ubuntu:'#E95420',debian:'#A81D33',centos:'#932279',raspberrypi:'#A22846'};
-const OS_NAME={ubuntu:'Ubuntu 22.04 LTS',debian:'Debian 12',centos:'CentOS Stream 9',raspberrypi:'Raspberry Pi OS 12'};
+const OS_COLOR={ubuntu:'#E95420',debian:'#A81D33',centos:'#932279',raspberrypi:'#A22846',alpine:'#0D597F',default:'var(--fg-4)'};
+const OS_NAME={ubuntu:'Ubuntu 22.04 LTS',debian:'Debian 12',centos:'CentOS Stream 9',raspberrypi:'Raspberry Pi OS 12',alpine:'Alpine Linux',default:'Linux'};
+const OS_PATHS_ALPINE="M12 2 2.5 20h5.2l4.3-8 4.3 8h5.2L12 2zm0 6.2 2.4 4.5h-4.8L12 8.2z";
+function osKey(os){
+  const s=String(os||'').toLowerCase();
+  if(s.includes('ubuntu')) return 'ubuntu';
+  if(s.includes('debian')) return 'debian';
+  if(/(centos|rhel|red hat|rocky|alma)/.test(s)) return 'centos';
+  if(/(raspbian|raspberry)/.test(s)) return 'raspberrypi';
+  if(s.includes('alpine')) return 'alpine';
+  return '';
+}
 function OsIcon({os,size=19}){
+  const k=osKey(os);
+  if(!k) return (
+    <svg width={size} height={size} viewBox="0 0 24 24" style={{display:'block'}} fill="none" stroke="var(--fg-4)" strokeWidth="1.25" strokeLinecap="round">
+      <rect x="3.2" y="4.4" width="17.6" height="6.2" rx="2"/>
+      <rect x="3.2" y="13.4" width="17.6" height="6.2" rx="2"/>
+      <path d="M6.4 7.5h.01M6.4 16.5h.01"/>
+    </svg>
+  );
   return (
     <svg width={size} height={size} viewBox="0 0 24 24" style={{display:'block'}}>
-      <path d={OS_PATHS[os]||OS_PATHS.ubuntu} fill={OS_COLOR[os]||OS_COLOR.ubuntu}/>
+      <path d={k==='alpine'?OS_PATHS_ALPINE:OS_PATHS[k]} fill={OS_COLOR[k]||OS_COLOR.default}/>
     </svg>
   );
 }
@@ -689,12 +710,71 @@ function Sidebar({nav,setNav,onSettings}){
 }
 
 /* ══ 主机总览 ══════════════════════════════════════ */
-function HostsPage({onOpen,onDrawer,onMenu,onNewHost,active}){
+function GroupManager({onClose,onChanged}){
+  const t=useT();
+  const [rows,setRows]=useState([]);
+  const [name,setName]=useState('');
+  const [editing,setEditing]=useState('');
+  const [draft,setDraft]=useState('');
+  const [err,setErr]=useState('');
+  const [pending,setPending]=useState('');
+  useEffect(()=>{if(!err)return;const id=setTimeout(()=>setErr(''),3000);return()=>clearTimeout(id);},[err]);
+  const load=()=>listGroups().then(setRows).catch(e=>setErr(String(e)));
+  useEffect(()=>{load();},[]);
+  const add=async()=>{
+    if(!name.trim())return;
+    try{await createGroup(name);setName('');await load();onChanged&&onChanged();}catch(e){setErr(String(e));}
+  };
+  const saveRename=async()=>{
+    if(!editing||!draft.trim())return;
+    try{await renameGroup(editing,draft);setEditing('');await load();onChanged&&onChanged();}catch(e){setErr(String(e));}
+  };
+  const remove=async()=>{
+    const n=pending; if(!n)return;
+    try{await deleteGroup(n);setPending('');await load();onChanged&&onChanged();}catch(e){setErr(String(e));}
+  };
+  return <Modal title={t('分组管理')} onClose={onClose} width={460}
+    footer={pending ? <>
+      <span className="gm-confirm">{t('删除分组')}「{pending}」？{t('组内主机会移到「未分组」。')}</span>
+      <span className="sp"/>
+      <button className="btn quiet" onClick={()=>setPending('')}>{t('取消')}</button>
+      <button className="btn danger" onClick={remove}>{t('删除')}</button>
+    </> : <>
+      {err&&<span className="gm-err">{err}</span>}
+      <span className="sp"/>
+      <button className="btn primary" onClick={onClose}>{t('完成')}</button>
+    </>}>
+    <div className="gm-add">
+      <input className="nh-in" placeholder={t('新分组名称')} value={name} onChange={e=>setName(e.target.value)} onKeyDown={e=>e.key==='Enter'&&add()}/>
+      <button className="btn" onClick={add}>{t('添加')}</button>
+    </div>
+    <div className="gm-list">
+      {rows.map(r=><div className="gm-row" key={r.name}>
+        {editing===r.name
+          ? <input className="nh-in" value={draft} autoFocus onChange={e=>setDraft(e.target.value)} onKeyDown={e=>e.key==='Enter'&&saveRename()}/>
+          : <span className="gm-name">{r.name}</span>}
+        <span className="gm-count">{r.count}</span>
+        {editing===r.name
+          ? <><button className="btn sm" onClick={saveRename}>{t('保存')}</button><button className="btn sm" onClick={()=>setEditing('')}>{t('取消')}</button></>
+          : <><button className="btn sm" onClick={()=>{setEditing(r.name);setDraft(r.name);}}>{t('编辑')}</button>
+              <button className="btn sm danger" onClick={()=>setPending(r.name)}>{t('删除')}</button></>}
+      </div>)}
+      {!rows.length&&<div className="gm-empty">{t('还没有分组')}</div>}
+    </div>
+  </Modal>;
+}
+
+function HostsPage({onOpen,onDrawer,onMenu,onNewHost,active,onGroupsChanged,onMove}){
   const t=useT();const lg=useLang();
   const [q,setQ]=useState('');
   const [sel,setSel]=useState(null);
   const [filter,setFilter]=useState('all');
   const [mode,setMode]=useState('grid');
+  const [more,setMore]=useState(false);
+  const [dragId,setDragId]=useState(null);
+  const dragRef=useRef(null);
+  const [gm,setGm]=useState(false);
+  const [hint,setHint]=useState('');
   const match=h=>{
     if(q&&!(h.name+h.ip+h.user+(h.tag||'')+h.group).toLowerCase().includes(q.toLowerCase())) return false;
     if(filter==='online'&&h.status!=='live') return false;
@@ -703,6 +783,15 @@ function HostsPage({onOpen,onDrawer,onMenu,onNewHost,active}){
   };
   const groups=GROUPS.map(g=>({...g,hs:g.hosts.filter(match)})).filter(g=>g.hs.length);
   const total=ALL.length, online=ALL.filter(h=>h.status==='live').length;
+  const dlabel=ts=>{
+    const d=new Date(String(ts||'').replace(' ','T'));
+    if(isNaN(d.getTime())) return t('更早');
+    const n=new Date(), y=new Date(); y.setDate(n.getDate()-1);
+    const same=(a,b)=>a.getFullYear()===b.getFullYear()&&a.getMonth()===b.getMonth()&&a.getDate()===b.getDate();
+    if(same(d,n)) return t('今天');
+    if(same(d,y)) return t('昨天');
+    return lg==='en'?`${d.getMonth()+1}/${d.getDate()}`:`${d.getMonth()+1}月${d.getDate()}日`;
+  };
 
   return (
     <div className="page" onClick={()=>setSel(null)}>
@@ -712,9 +801,20 @@ function HostsPage({onOpen,onDrawer,onMenu,onNewHost,active}){
           <div className="s">{lg==='en'?`${total} hosts · ${online} online`:`${total} 台主机，${online} 台在线`}</div>
         </div>
         <div className="r">
+          <div className="hmore-wrap">
+            <button className="icon-btn" title={t('更多')} onClick={()=>setMore(v=>!v)}>
+              <Ic n={['Ellipsis','MoreHorizontal']} size={17} sw={1.8}/>
+            </button>
+            {more&&<><div className="hmenu-scrim" onClick={()=>setMore(false)}/>
+              <div className="hmenu">
+                <button disabled title={t('即将上线')}><Ic n="Download" size={14} sw={1.9}/>{t('导入')}<span className="hm-soon">{t('即将上线')}</span></button>
+                <button disabled title={t('即将上线')}><Ic n="Eye" size={14} sw={1.9}/>{t('隐私模式')}<span className="hm-soon">{t('即将上线')}</span></button>
+              </div></>}
+          </div>
           <button className="btn primary" onClick={onNewHost}>{I.plus} {t('新建主机')}</button>
         </div>
       </div>
+      {hint&&<div className="toast" onClick={()=>setHint('')}>{hint}</div>}
 
       <div className="toolbar">
         <div className="tsearch">
@@ -752,7 +852,16 @@ function HostsPage({onOpen,onDrawer,onMenu,onNewHost,active}){
           {mode==='grid' ? (
             <div className="hgrid">
               {g.hs.map(h=>(
-                <div key={h.id} className={'hcard'+(sel===h.id?' on':'')}
+                <div key={h.id} className={'hcard'+(sel===h.id?' on':'')+(dragId===h.id?' dragging':'')}
+                  draggable
+                  onDragStart={e=>{dragRef.current=h.id;setDragId(h.id);e.dataTransfer.setData('text/plain',h.id);e.dataTransfer.effectAllowed='move';}}
+                  onDragOver={e=>{e.preventDefault();e.dataTransfer.dropEffect='move';}}
+                  onDrop={e=>{e.preventDefault();e.stopPropagation();const from=e.dataTransfer.getData('text/plain')||dragRef.current;dragRef.current=null;setDragId(null);if(from&&from!==h.id)onMove&&onMove(from,h.id);}}
+                  onDragEnd={()=>{dragRef.current=null;setDragId(null);}}
+                  onPointerDown={e=>{if(e.button!==0||e.target.closest('button,a,input,select,textarea'))return;dragRef.current=h.id;setDragId(h.id);}}
+                  onPointerEnter={e=>{if(dragRef.current&&dragRef.current!==h.id&&e.buttons===1){onMove&&onMove(dragRef.current,h.id);dragRef.current=null;setDragId(null);}}}
+                  onPointerUp={()=>{dragRef.current=null;setDragId(null);}}
+                  onPointerLeave={e=>{if(e.buttons===0){dragRef.current=null;setDragId(null);}}}
                   onClick={e=>{e.stopPropagation();setSel(h.id);}}
                   onDoubleClick={e=>{e.stopPropagation();onOpen(h.id);}}
                   onContextMenu={e=>{e.preventDefault();setSel(h.id);onMenu(h,e)}}>
@@ -772,8 +881,10 @@ function HostsPage({onOpen,onDrawer,onMenu,onNewHost,active}){
             </div>
           ) : (
             <div className="hlist">
-              {g.hs.map(h=>(
-                <div key={h.id} className="hl" onClick={e=>{e.stopPropagation();setSel(h.id);}}
+              {(()=>{let last='';return g.hs.map(h=>{const d=dlabel(h.updatedAt);const show=d!==last;last=d;return (
+                <React.Fragment key={h.id}>
+                  {show&&<div className="hdate">{d}</div>}
+                  <div className="hl" onClick={e=>{e.stopPropagation();setSel(h.id);}}
                   onDoubleClick={e=>{e.stopPropagation();onOpen(h.id);}}
                   onContextMenu={e=>{e.preventDefault();setSel(h.id);onMenu(h,e)}}>
                   <span className="nm">{h.name}</span>
@@ -782,12 +893,14 @@ function HostsPage({onOpen,onDrawer,onMenu,onNewHost,active}){
                   <span className="st">
                     <span className={'dot '+h.status}/>{h.status==='live'?'在线':'离线'}
                   </span>
-                </div>
-              ))}
+                  </div>
+                </React.Fragment>
+              );});})()}
             </div>
           )}
         </div>
       ))}
+      {gm&&<GroupManager onClose={()=>setGm(false)} onChanged={onGroupsChanged}/>}
     </div>
   );
 }
@@ -819,13 +932,24 @@ const TERMS={
   </>),
 };
 
-function MSPark({data,h=44,color='var(--cu)',area=false,uid='gsp',dot=false}){
-  const w=240,max=Math.max(...data),min=Math.min(...data),rx=(max-min)||1;
-  const pts=data.map((v,i)=>[(i/(data.length-1))*w,h-((v-min)/rx)*(h-8)-4]);
+function MSPark({data,h=44,color='var(--cu)',area=false,uid='gsp',dot=false,name='CPU',unit='%'}){
+  const t=useT();
+  const w=240;
+  const vals=data.length?data:[0,0];
+  const max=Math.max(...vals),min=Math.min(...vals),rx=(max-min)||1;
+  const pts=vals.map((v,i)=>[(i/(vals.length-1))*w,h-((v-min)/rx)*(h-8)-4]);
   const d=pts.map((p,i)=>(i?'L':'M')+p[0].toFixed(1)+','+p[1].toFixed(1)).join(' ');
   const last=pts[pts.length-1];
+  const [hover,setHover]=useState(null);
+  const idx=hover==null?null:Math.max(0,Math.min(vals.length-1,hover));
+  const hp=idx==null?null:pts[idx];
+  const move=e=>{
+    const r=e.currentTarget.getBoundingClientRect();
+    if(!r.width)return;
+    setHover(Math.round(Math.max(0,Math.min(1,(e.clientX-r.left)/r.width))*(vals.length-1)));
+  };
   return (
-    <div className="mwrap" style={{height:h}}>
+    <div className="mwrap" style={{height:h}} onMouseMove={move} onMouseLeave={()=>setHover(null)}>
       <svg width="100%" height={h} viewBox={`0 0 ${w} ${h}`} preserveAspectRatio="none" style={{display:'block'}}>
         {area&&<defs>
           <linearGradient id={uid} x1="0" y1="0" x2="0" y2="1">
@@ -835,8 +959,15 @@ function MSPark({data,h=44,color='var(--cu)',area=false,uid='gsp',dot=false}){
         </defs>}
         {area&&<path d={`${d} L${w},${h} L0,${h} Z`} fill={`url(#${uid})`}/>}
         <path d={d} fill="none" stroke={color} strokeWidth="1.2" strokeLinejoin="round" strokeLinecap="round" vectorEffect="non-scaling-stroke"/>
+        {hp&&<>
+          <line x1={hp[0]} y1="0" x2={hp[0]} y2={h} stroke="var(--fg-4)" strokeDasharray="2 3" vectorEffect="non-scaling-stroke"/>
+          <circle cx={hp[0]} cy={hp[1]} r="3.4" fill={color} stroke="var(--card)" strokeWidth="1.4" vectorEffect="non-scaling-stroke"/>
+        </>}
       </svg>
       {dot&&<span className="edot" style={{top:(last[1]/h*100)+'%',background:color}}/>}
+      {hp&&<div className="mtip" style={{left:`${Math.max(14,Math.min(86,(hp[0]/w)*100))}%`}}>
+        <i>{name}</i><b>{Number(vals[idx].toFixed(1))}{unit}</b><span>{t('样本')} {idx+1}</span>
+      </div>}
     </div>
   );
 }
@@ -898,7 +1029,45 @@ const HIST=[
   ['07:58','last -n 20','db-primary'],
 ];
 
-function Monitor({h,onInfo,pane,setPane,onAISettings}){
+function inlineMarkdown(text){
+  const parts=[];
+  const re=/(\*\*[^*]+\*\*|`[^`]+`)/g;
+  let last=0,m;
+  while((m=re.exec(text))){
+    if(m.index>last) parts.push(text.slice(last,m.index));
+    if(m[0].startsWith('**')) parts.push(<strong key={parts.length}>{m[0].slice(2,-2)}</strong>);
+    else parts.push(<code key={parts.length}>{m[0].slice(1,-1)}</code>);
+    last=m.index+m[0].length;
+  }
+  if(last<text.length) parts.push(text.slice(last));
+  return parts;
+}
+
+function AIRich({text}){
+  const chunks=String(text||'').split(/```/);
+  return <>{chunks.map((chunk,i)=>{
+    if(i%2===1){
+      const body=chunk.replace(/^[a-zA-Z0-9_+-]*\n/,'');
+      return <pre key={i}><code>{body.replace(/\n$/,'')}</code></pre>;
+    }
+    const lines=chunk.split('\n');
+    const out=[];let list=null;
+    const flush=()=>{if(list){out.push(<ul key={'u'+out.length}>{list}</ul>);list=null;}};
+    lines.forEach((line,j)=>{
+      if(/^\s*[-*]\s+/.test(line)){
+        if(!list) list=[];
+        list.push(<li key={j}>{inlineMarkdown(line.replace(/^\s*[-*]\s+/,''))}</li>);
+      }else{
+        flush();
+        if(line.trim()) out.push(<p key={j}>{inlineMarkdown(line)}</p>);
+      }
+    });
+    flush();
+    return <React.Fragment key={i}>{out}</React.Fragment>;
+  })}</>;
+}
+
+function Monitor({h,onInfo,pane,setPane,onAISettings,termContext}){
   const t=useT();
   const layer=document.querySelector('.win')||document.body;
   const [pmenu,setPmenu]=useState(false);
@@ -913,6 +1082,10 @@ function Monitor({h,onInfo,pane,setPane,onAISettings}){
   const runCmd=(name,cmd)=>{ if(risky(cmd)) setDanger({name,cmd}); else setRan(name); };
   useEffect(()=>{ if(!ran) return; const id=setTimeout(()=>setRan(null),1600); return ()=>clearTimeout(id); },[ran]);
   const [tab,setTab]=useState('overview');
+  const [procs,setProcs]=useState([]);
+  const [netInfo,setNetInfo]=useState({interfaces:[],ports:[]});
+  const [prodErr,setProdErr]=useState('');
+  const [netErr,setNetErr]=useState('');
   const [msgs,setMsgs]=useState([]);
   const [q,setQ]=useState('');
   const [stream,setStream]=useState(false);
@@ -968,12 +1141,16 @@ function Monitor({h,onInfo,pane,setPane,onAISettings}){
       onAISettings&&onAISettings();
       return;
     }
+    const context=[];
+    if(termContext?.selection?.trim()) context.push(`[选中内容]\n${termContext.selection.trim()}`);
+    if(termContext?.visible?.trim()) context.push(`[当前终端可见内容]\n${termContext.visible.trim()}`);
+    const payload=context.length?`${body}\n\n---\n${context.join('\n\n')}`:body;
     const prior=[...msgs,{r:'u',t:body}];
     setQ('');
     setMsgs([...prior,{r:'a',t:'',s:true}]);
     setStream(true);
     try{
-      const req=await aiChat(prior.filter(m=>m.t).map(m=>({role:m.r==='u'?'user':'assistant',content:m.t})));
+      const req=await aiChat(prior.filter(m=>m.t).map((m,i)=>({role:m.r==='u'?'user':'assistant',content:m.r==='u'&&i===prior.length-1?payload:m.t})));
       aiReq.current=req;
     }catch(e){
       setStream(false);
@@ -995,26 +1172,99 @@ function Monitor({h,onInfo,pane,setPane,onAISettings}){
   const [hist,setHist]=useState({cpu:[],mem:[],net:[],disk:[]});
   const [rates,setRates]=useState({rx:0,tx:0});
   const prevNet=useRef(null);
+  const [sfPath,setSfPath]=useState('');
+  const [sfRows,setSfRows]=useState([]);
+  const [sfSel,setSfSel]=useState(null);
+  const [sfQ,setSfQ]=useState('');
+  const [sfLoading,setSfLoading]=useState(false);
+  const [sfErr,setSfErr]=useState('');
+  const [sfMsg,setSfMsg]=useState('');
+  const [sfBusy,setSfBusy]=useState(false);
+  const sfReq=useRef(0);
+  const sfParent=p=>{
+    const v=(p||'').replace(/[\\/]+$/,'');
+    if(!v||v==='/'||/^[A-Za-z]:$/.test(v))return '/';
+    const i=Math.max(v.lastIndexOf('/'),v.lastIndexOf('\\'));
+    return i<=0?'/':v.slice(0,i);
+  };
+  const sfLoad=async(p)=>{
+    if(!h?.id)return;
+    const req=++sfReq.current;
+    setSfLoading(true);setSfErr('');
+    try{
+      const l=await sftpList(h.id,p||undefined);
+      if(req!==sfReq.current)return;
+      setSfPath(l.path);setSfRows(l.entries||[]);setSfSel(null);
+    }catch(e){
+      if(req!==sfReq.current)return;
+      setSfErr(String(e&&e.message?e.message:e));setSfRows([]);
+    }finally{if(req===sfReq.current)setSfLoading(false);}
+  };
+  useEffect(()=>{sfReq.current++;setSfPath('');setSfRows([]);setSfSel(null);setSfErr('');setSfQ('');setSfMsg('');},[h?.id]);
+  useEffect(()=>{if(pane==='SFTP'&&h?.id)sfLoad(undefined);},[pane,h?.id]);
+  const sfUpload=async()=>{
+    if(!h?.id||sfBusy)return;
+    try{
+      const f=await sftpPickUpload(); if(!f)return;
+      setSfBusy(true);setSfMsg(t('正在上传…'));
+      await sftpUpload(h.id,f,sfPath||'.');
+      setSfMsg(t('上传完成')); await sfLoad(sfPath||undefined);
+    }catch(e){setSfMsg(String(e&&e.message?e.message:e));}
+    finally{setSfBusy(false);}
+  };
+  const sfDownload=async(entry=sfSel)=>{
+    if(!h?.id||!entry||entry.kind==='dir'||sfBusy)return;
+    try{
+      const dest=await sftpPickDownload(entry.name); if(!dest)return;
+      setSfBusy(true);setSfMsg(t('正在下载…'));
+      await sftpDownload(h.id,entry.path,dest);
+      setSfMsg(t('下载完成'));
+    }catch(e){setSfMsg(String(e&&e.message?e.message:e));}
+    finally{setSfBusy(false);}
+  };
   useEffect(()=>{
-    if(pane!=='监控'||!h?.id){setStats(null);setHist({cpu:[],mem:[],net:[],disk:[]});setRates({rx:0,tx:0});prevNet.current=null;return;}
+    if(!h?.id){setStats(null);setHist({cpu:[],mem:[],net:[],disk:[]});setRates({rx:0,tx:0});prevNet.current=null;return;}
+    if(pane!=='监控')return;
     let alive=true;
     const load=async()=>{
       try{
         const s=await monitorStats(h.id);
         if(!alive)return;
         const prev=prevNet.current;
-        const rx=prev?Math.max(0,(s.netRx-prev.rx)*1024*1024*1024/5/1024):0;
-        const tx=prev?Math.max(0,(s.netTx-prev.tx)*1024*1024*1024/5/1024):0;
+        const rx=prev?Math.max(0,(s.netRx-prev.rx)*1024*1024*1024/3/1024):0;
+        const tx=prev?Math.max(0,(s.netTx-prev.tx)*1024*1024*1024/3/1024):0;
         prevNet.current={rx:s.netRx,tx:s.netTx};
         setRates({rx,tx});
         setStats(s);setStatsErr('');
-        setHist(v=>({cpu:[...v.cpu,s.cpu].slice(-33),mem:[...v.mem,s.memPercent].slice(-33),net:[...v.net,rx].slice(-33),disk:[...v.disk,s.diskPercent].slice(-33)}));
+        setHist(v=>({cpu:[...v.cpu,s.cpu].slice(-90),mem:[...v.mem,s.memPercent].slice(-90),net:[...v.net,rx].slice(-90),disk:[...v.disk,s.diskPercent].slice(-90)}));
       }catch(e){if(alive)setStatsErr(String(e));}
     };
     load();
-    const id=setInterval(load,5000);
+    const id=setInterval(load,3000);
     return ()=>{alive=false;clearInterval(id);};
   },[pane,h?.id]);
+  useEffect(()=>{
+    if(pane!=='监控'||!h?.id){setProcs([]);setNetInfo({interfaces:[],ports:[]});return;}
+    if(tab!=='process'&&tab!=='network')return;
+    let alive=true; let timer=null;
+    const load=async()=>{
+      try{
+        if(tab==='process'){
+          const rows=await monitorProcesses(h.id);
+          if(!alive)return; setProcs(rows); setProdErr('');
+        }else{
+          const info=await monitorNetwork(h.id);
+          if(!alive)return; setNetInfo(info); setNetErr('');
+        }
+      }catch(e){
+        if(!alive)return;
+        if(tab==='process')setProdErr(String(e)); else setNetErr(String(e));
+      }
+      if(alive)timer=setTimeout(load,5000);
+    };
+    load();
+    return ()=>{alive=false;if(timer)clearTimeout(timer);};
+  },[pane,h?.id,tab]);
   const S=stats||{cpu:0,memUsed:0,memTotal:0,memPercent:0,memCache:0,memBuffers:0,memAvailable:0,load1:0,load5:0,load15:0,diskUsed:0,diskTotal:0,diskPercent:0,netRx:0,netTx:0,uptime:'—',kernel:'',cpuModel:'',cores:0,osName:''};
   const mib=(g)=>Math.round((Number(g)||0)*1024);
   const memTotal=Math.max(Number(S.memTotal)||0,0.01);
@@ -1054,6 +1304,8 @@ function Monitor({h,onInfo,pane,setPane,onAISettings}){
   const cpu=hist.cpu.length?hist.cpu:[0,0];
   const net=hist.net.length?hist.net:[0,0];
   const disk=hist.disk.length?hist.disk:[0,0];
+  const sfSize=n=>n>=1073741824?(n/1073741824).toFixed(1)+' GiB':n>=1048576?(n/1048576).toFixed(1)+' MiB':n>=1024?(n/1024).toFixed(1)+' KiB':(n||0)+' B';
+  const sfView=sfRows.filter(e=>!sfQ.trim()||e.name.toLowerCase().includes(sfQ.trim().toLowerCase()));
   return (
     <aside className="side">
       {danger&&createPortal(<DangerModal name={danger.name} cmd={danger.cmd}
@@ -1087,7 +1339,7 @@ function Monitor({h,onInfo,pane,setPane,onAISettings}){
         <div className="badge"><OsIcon os={h.os} size={21}/></div>
         <div style={{flex:1,minWidth:0}}>
           <button className="hn" onClick={()=>onInfo&&onInfo({...h,stats:stats||null})}>{h.name}<Ic n="ChevronRight" size={13} sw={2.2}/></button>
-          <div className="hs">{S.osName||OS_NAME[h.os]||'Linux'} · {S.cores||1} {t('核')}</div>
+          <div className="hs">{S.osName||OS_NAME[osKey(h.os)]||'Linux'} · {S.cores||1} {t('核')}</div>
           <div className="hm">{h.ip} · {t('运行')} {S.uptime||'—'}{statsErr?' · '+t('实时数据不可用'):''}</div>
         </div>
       </div>
@@ -1106,7 +1358,7 @@ function Monitor({h,onInfo,pane,setPane,onAISettings}){
           <div className="mspark">
             <span className="dash" style={{top:'52%'}}/>
             <span className="dashk" style={{top:'calc(52% - 13px)'}}>50%</span>
-            <MSPark data={cpu} area uid="gsp-cpu" dot/>
+            <MSPark data={cpu} area uid="gsp-cpu" dot name={t('CPU')}/>
           </div>
           <div className="mstats">
             <div><div className="l">{t('用户 / 系统')}</div><div className="n">{Math.round(S.cpu*0.4)}% / {Math.round(S.cpu*0.6)}%</div></div>
@@ -1180,13 +1432,13 @@ function Monitor({h,onInfo,pane,setPane,onAISettings}){
             <div className="mt">{t('网络下行')}<span className="sp"/><Ic n="ChevronRight" size={11} sw={2}/></div>
             <div className="mv"><b>{rates.rx<1024?rates.rx.toFixed(1):(rates.rx/1024).toFixed(1)}</b><small>{rates.rx<1024?'KB/s':'MB/s'}</small></div>
             <div className="mu">{t('上行')} {rates.tx<1024?rates.tx.toFixed(1):(rates.tx/1024).toFixed(1)} {rates.tx<1024?'KB/s':'MB/s'}</div>
-            <div className="mm"><MSPark data={net} h={30}/></div>
+            <div className="mm"><MSPark data={net} h={30} name={t('实时流量')} unit=" KB/s"/></div>
           </div>
           <div className="md">
             <div className="mt">{t('磁盘使用')}<span className="sp"/><Ic n="ChevronRight" size={11} sw={2}/></div>
             <div className="mv"><b>{S.diskPercent}</b><small>%</small></div>
             <div className="mu">{S.diskUsed} / {S.diskTotal} GiB</div>
-            <div className="mm"><MSPark data={disk} h={30} color="var(--info)"/></div>
+            <div className="mm"><MSPark data={disk} h={30} color="var(--info)" name={t('磁盘使用')}/></div>
           </div>
         </div>
         <div style={{height:8}}/>
@@ -1194,18 +1446,18 @@ function Monitor({h,onInfo,pane,setPane,onAISettings}){
 
       {tab==='process'&&<>
         <div className="mchips">
-          <span className="mchip on">{t('全部')} <b>119</b></span>
-          <span className="mchip"><i style={{background:'var(--ok)'}}/>{t('运行')} <b>0</b></span>
-          <span className="mchip"><i style={{background:'var(--fg-4)'}}/>{t('休眠')} <b>119</b></span>
-          <span className="mchip"><i style={{background:'var(--err)'}}/>{t('僵尸')} <b>0</b></span>
-          <span className="mchip"><i style={{background:'var(--cu)'}}/>{t('我的')} <b>112</b></span>
+          <span className="mchip on">{t('全部')} <b>{procs.length}</b></span>
+          <span className="mchip"><i style={{background:'var(--ok)'}}/>{t('运行')} <b>{procs.filter(p=>p.stat.startsWith('R')).length}</b></span>
+          <span className="mchip"><i style={{background:'var(--fg-4)'}}/>{t('休眠')} <b>{procs.filter(p=>p.stat.startsWith('S')).length}</b></span>
+          <span className="mchip"><i style={{background:'var(--err)'}}/>{t('僵尸')} <b>{procs.filter(p=>p.stat.startsWith('Z')).length}</b></span>
+          <span className="mchip"><i style={{background:'var(--cu)'}}/>{t('我的')} <b>{procs.filter(p=>p.user===h?.user).length}</b></span>
         </div>
 
         <div className="mtools">
-          <div className="in">名称、PID 或用户</div>
+          <div className="in">{t('名称、PID 或用户')}</div>
           <div className="mseg2">
-            <button className="on">列表</button>
-            <button>树状</button>
+            <button className="on">{t('列表')}</button>
+            <button>{t('树状')}</button>
           </div>
         </div>
 
@@ -1216,18 +1468,19 @@ function Monitor({h,onInfo,pane,setPane,onAISettings}){
             <span className="m">{t('内存')}</span>
             <span className="x"/>
           </div>
-          {PROCS.map(([n,pid,u,c,m])=>(
-            <div className="proc" key={pid}>
+          {procs.map(proc=>(
+            <div className="proc" key={proc.pid}>
               <div className="pi">
-                <div className="pn">{n}</div>
-                <div className="pp">{pid} · {u}</div>
+                <div className="pn">{proc.command}</div>
+                <div className="pp">{proc.pid} · {proc.user}</div>
               </div>
-              <div className="pc">{c}%</div>
-              <div className="pm">{m}</div>
+              <div className="pc">{proc.cpu.toFixed(1)}%</div>
+              <div className="pm">{proc.mem.toFixed(1)}%</div>
               <div className="pd"><Ic n={['Ellipsis','MoreHorizontal']} size={13} sw={2.2}/></div>
             </div>
           ))}
-          <div className="pfoot">{t('显示')} 119 / 119 · {t('按住 Ctrl 多选')}</div>
+          {!procs.length&&<div style={{padding:'18px 4px',fontSize:11,color:'var(--fg-3)',textAlign:'center'}}>{prodErr||t('正在读取进程…')}</div>}
+          <div className="pfoot">{t('显示')} {procs.length} / {procs.length} · {t('按住 Ctrl 多选')}</div>
         </div>
         <div style={{height:8}}/>
       </>}
@@ -1245,23 +1498,21 @@ function Monitor({h,onInfo,pane,setPane,onAISettings}){
               <div className="v"><i>↑</i><b>{rates.tx.toFixed(1)}</b><small>KB/s</small></div></div>
             <div className="npeak"><div>{t('累计')} ↓ {S.netRx} GiB</div><div>{t('累计')} ↑ {S.netTx} GiB</div></div>
           </div>
-          <div className="mspark" style={{height:46}}><MSPark data={net} area uid="gsp-net2" dot/></div>
+          <div className="mspark" style={{height:46}}><MSPark data={net} area uid="gsp-net2" dot name={t('实时流量')} unit=" KB/s"/></div>
           <div className="nsub">开机以来 ↓ {S.netRx} GiB ↑ {S.netTx} GiB · 连接 {S.uptime}</div>
         </div>
 
         <div className="mcard pad">
-          <div className="mc-h"><span className="k">{t('接口')}</span><span className="mc-sub">2 {t('个')}</span></div>
+          <div className="mc-h"><span className="k">{t('接口')}</span><span className="mc-sub">{netInfo.interfaces.length} {t('个')}</span></div>
           <div style={{paddingTop:2}}>
-            <div className="ipn">
-              <span className="idot" style={{background:'var(--ok)'}}/>
-              <div className="ii"><div className="inm">eth0</div><div className="iip">10.24.8.11/24</div></div>
-              <div className="irl"><div>↓ {rates.rx.toFixed(1)} KB/s</div><div>↑ {rates.tx.toFixed(1)} KB/s</div></div>
-            </div>
-            <div className="ipn">
-              <span className="idot" style={{background:'var(--line-2)'}}/>
-              <div className="ii"><div className="inm">lo</div><div className="iip">127.0.0.1/8</div></div>
-              <div className="irl"><div>↓ 0 B/s</div><div>↑ 0 B/s</div></div>
-            </div>
+            {netInfo.interfaces.map((item,idx)=>(
+              <div className="ipn" key={item.name}>
+                <span className="idot" style={{background:idx===0?'var(--ok)':'var(--line-2)'}}/>
+                <div className="ii"><div className="inm">{item.name}</div><div className="iip">{item.address||'—'}</div></div>
+                <div className="irl"><div>↓ {item.rx.toFixed(1)} MB</div><div>↑ {item.tx.toFixed(1)} MB</div></div>
+              </div>
+            ))}
+            {!netInfo.interfaces.length&&<div style={{padding:'12px 4px',fontSize:11,color:'var(--fg-3)',textAlign:'center'}}>{netErr||t('正在读取网络接口…')}</div>}
           </div>
         </div>
 
@@ -1274,14 +1525,15 @@ function Monitor({h,onInfo,pane,setPane,onAISettings}){
               <span className="m" style={{width:52}}>{t('连接')}</span>
               <span className="x"/>
             </div>
-            {PORTS.map(([p,n,c])=>(
-              <div className="proc" key={p} style={{height:34}}>
-                <div className="pn" style={{width:52,flex:'none',color:'var(--cu)',fontFamily:"'JetBrains Mono',monospace"}}>{p}</div>
-                <div className="pn" style={{flex:1,fontSize:11}}>{n}</div>
-                <div className="pm" style={{width:52}}>{c} 连接</div>
+            {netInfo.ports.map(p=>(
+              <div className="proc" key={p.port+'-'+p.process} style={{height:34}}>
+                <div className="pn" style={{width:52,flex:'none',color:'var(--cu)',fontFamily:"'JetBrains Mono',monospace"}}>{p.port}</div>
+                <div className="pn" style={{flex:1,fontSize:11}}>{p.process}</div>
+                <div className="pm" style={{width:52}}>{p.connections} {t('连接')}</div>
                 <div className="pd"><Ic n={['Ellipsis','MoreHorizontal']} size={13} sw={2.2}/></div>
               </div>
             ))}
+            {!netInfo.ports.length&&<div style={{padding:'10px 4px',fontSize:11,color:'var(--fg-3)',textAlign:'center'}}>{netErr||t('没有监听的端口')}</div>}
           </div>
         </div>
         <div style={{height:8}}/>
@@ -1289,48 +1541,38 @@ function Monitor({h,onInfo,pane,setPane,onAISettings}){
       </>}
 
       {pane==='SFTP'&&<>
-        <div className="sf-bar">
-          <button className="sbi"><Ic n="ChevronLeft" size={13} sw={2}/></button>
-          <button className="sbi"><Ic n="ChevronRight" size={13} sw={2}/></button>
-          <button className="sbi"><Ic n="ArrowUp" size={13} sw={2}/></button>
-          <div className="fpath"><span>var</span><span>www</span><span>app</span></div>
-          <button className="sbi"><Ic n="RefreshCw" size={12} sw={2}/></button>
-        </div>
-
-        <div className="sf-tools">
-          <div className="sf-search"><Ic n="Search" size={12} sw={2}/><span>筛选</span></div>
-          <button className="sbi"><Ic n="Upload" size={13} sw={1.9}/></button>
-          <button className="sbi"><Ic n="Download" size={13} sw={1.9}/></button>
-          <button className="sbi"><Ic n={['FolderPlus','Folder']} size={13} sw={1.9}/></button>
-        </div>
-
-        <div className="mcard pad">
-          <div className="pthead">
-            <span className="l" style={{display:'flex',alignItems:'center',gap:2}}>名称<Ic n="ChevronDown" size={9} sw={2.2}/></span>
-            <span className="m" style={{width:52}}>大小</span>
+        {!h?.id?<div className="fm-empty" style={{paddingTop:20}}>{t('请先打开一个主机')}</div>:<>
+          <div className="sf-bar">
+            <button className="sbi" title={t('上一级')} onClick={()=>sfLoad(sfParent(sfPath))}><Ic n="ArrowUp" size={13} sw={2}/></button>
+            <div className="fpath" title={sfPath||'/'}><span style={{overflow:'hidden',textOverflow:'ellipsis'}}>{sfPath||'/'}</span></div>
+            <button className="sbi" title={t('刷新')} onClick={()=>sfLoad(sfPath||undefined)}><Ic n="RefreshCw" size={12} sw={2}/></button>
           </div>
-          {[['dir','results','—'],['dir','snap','—'],['file','cloudops-admin.sh','16 B'],['file','test_result.txt','0 B'],['file','wget-log','0 B'],['file','wget-log.1','0 B']].map(([t,n,s])=>(
-            <div className="fbrow" key={n}>
-              <span className={'ic'+(t==='dir'?' dir':'')}>{t==='dir'?I.folder:I.file}</span>
-              <span className="fn">{n}</span>
-              <span className="fs" style={{width:52,textAlign:'right'}}>{s}</span>
+
+          <div className="sf-tools">
+            <div className="sf-search"><Ic n="Search" size={12} sw={2}/><input value={sfQ} onChange={e=>setSfQ(e.target.value)} placeholder={t('筛选')}/></div>
+            <button className="sbi" title={t('上传')} disabled={sfBusy} onClick={sfUpload}><Ic n="Upload" size={13} sw={1.9}/></button>
+            <button className="sbi" title={t('下载')} disabled={sfBusy||!sfSel||sfSel.kind==='dir'} onClick={()=>sfDownload()}><Ic n="Download" size={13} sw={1.9}/></button>
+          </div>
+
+          <div className="mcard pad">
+            <div className="pthead">
+              <span className="l">{t('名称')}</span>
+              <span className="m" style={{width:52}}>{t('大小')}</span>
             </div>
-          ))}
-        </div>
-
-        <div className="mcard pad">
-          <div className="mc-h"><span className="k">传输</span><span className="mc-sub">2 项 · 14.8 MB</span></div>
-          <div style={{paddingTop:6}}>
-            {[['↓ nginx.conf','100%','var(--ok)'],['↑ app.tar.gz','62%','var(--cu)']].map(([n,p,c])=>(
-              <div className="trow" key={n}>
-                <span className="tn">{n}</span>
-                <span className="tb"><i style={{width:p,background:c}}/></span>
-                <span className="tp">{p}</span>
-              </div>
-            ))}
+            {sfLoading?<div className="fm-empty">{t('正在读取远端目录…')}</div>
+              :sfErr?<div className="fm-empty err">{sfErr}</div>
+              :sfView.length===0?<div className="fm-empty">{t('此目录为空')}</div>
+              :sfView.map(e=>(
+                <div className={'fbrow'+(sfSel?.path===e.path?' on':'')} key={e.path}
+                  onClick={()=>setSfSel(e)} onDoubleClick={()=>e.kind==='dir'?sfLoad(e.path):sfDownload(e)}>
+                  <span className={'ic'+(e.kind==='dir'?' dir':'')}>{e.kind==='dir'?I.folder:I.file}</span>
+                  <span className="fn" title={e.name}>{e.name}</span>
+                  <span className="fs" style={{width:52,textAlign:'right'}}>{e.kind==='dir'?'—':sfSize(e.size)}</span>
+                </div>
+              ))}
           </div>
-        </div>
-        <div style={{height:8}}/>
+          {sfMsg&&<div className="sf-msg">{sfMsg}</div>}
+        </>}
       </>}
 
       {pane==='AI'&&<div className="aiwrap">
@@ -1350,7 +1592,7 @@ function Monitor({h,onInfo,pane,setPane,onAISettings}){
                 </button>
                 <div className="ai-sugs">
                   {['为什么 nginx 返回 502？','检查磁盘占用','生成 systemd unit'].map(s=>(
-                    <button key={s} onClick={()=>send(s)}>{s}</button>
+                    <button key={s} onClick={()=>send(s)}>{t(s)}</button>
                   ))}
                 </div>
               </div>
@@ -1358,9 +1600,9 @@ function Monitor({h,onInfo,pane,setPane,onAISettings}){
             :<div className="ai-msgs">
               {msgs.map((m,i)=>(
                 <div className={'ai-msg '+m.r} key={i}>
-                  <div className="ai-ava">{m.r==='a'?<Ic n="Sparkles" size={11} sw={2}/>:<span>你</span>}</div>
+                  <div className="ai-ava">{m.r==='a'?<Ic n="Sparkles" size={11} sw={2}/>:<span>{t('你')}</span>}</div>
                   <div className="ai-bub">
-                    {m.t}
+                    <AIRich text={m.t}/>
                     {m.s&&<span className="ai-cursor"/>}
                   </div>
                 </div>
@@ -1372,6 +1614,11 @@ function Monitor({h,onInfo,pane,setPane,onAISettings}){
           <button onClick={stopStream}>{t('停止')}</button>
         </div>}
         <div className="ai-comp">
+          {(termContext?.selection||termContext?.visible)&&<div className="ai-ctx-line">
+            <span className="ai-ctx" title={t('本轮回答会参考当前终端上下文')}>
+              <Ic n="Terminal" size={11} sw={2}/>{termContext?.selection?t('选中文本'):t('终端可见')}
+            </span>
+          </div>}
           <input className="ai-in" value={q} onChange={e=>setQ(e.target.value)}
             onKeyDown={e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();send(q);}}}
             placeholder={t('向 Charon Agent 发送消息 - @ 引用上下文，/ 使用命令')}/>
@@ -1525,7 +1772,7 @@ function Monitor({h,onInfo,pane,setPane,onAISettings}){
 }
 
 function Workspace({active,onInfo,pane,setPane,show,setShow,onAISettings,
-  offline=[],onDisconnect,onReconnect,rec,recStart,onRec,sessions={},theme,onSessionClosed,onAuditInput}){
+  offline=[],onDisconnect,onReconnect,rec,recStart,onRec,sessions={},theme,onSessionClosed,onAuditInput,termContext,onTermContext}){
   const t=useT();
   const [split,setSplit]=useState(null);
   const [tmenu,setTmenu]=useState(false);
@@ -1657,6 +1904,7 @@ function Workspace({active,onInfo,pane,setPane,show,setShow,onAISettings,
       onMouseOver={main&&!sid?overTerm:null} onMouseLeave={main&&!sid?()=>setBlock(null):null}>
       {sid
         ? <XtermSession sessionId={sid} theme={theme} onClosed={()=>onSessionClosed&&onSessionClosed(sid)}
+            onContext={main?onTermContext:undefined}
             onInput={onAuditInput?d=>onAuditInput(x.id,x.name,sid,d):undefined}
             broadcast={bcast?sendBroadcast:undefined}
             search={main&&find?{q:fq,step:fhit}:null}
@@ -1774,7 +2022,7 @@ function Workspace({active,onInfo,pane,setPane,show,setShow,onAISettings,
         {rec&&<div className="rec-float"><span className="rec-dot"/>REC {fmt(recSec)}</div>}
       </div>
       <div className={'sidewrap'+(show?' open':'')}>
-        <Monitor h={h} pane={pane} setPane={setPane} onInfo={onInfo} onAISettings={onAISettings}/>
+        <Monitor h={h} pane={pane} setPane={setPane} onInfo={onInfo} onAISettings={onAISettings} termContext={termContext}/>
       </div>
       <div className="mon-rail">
         {PANES.map(([n,icn])=>(
@@ -1790,18 +2038,18 @@ function Workspace({active,onInfo,pane,setPane,show,setShow,onAISettings,
   );
 }
 
-function SftpRow({f,i,sel,onSel,onOpen}){
+function SftpRow({f,i,sel,onSel,onOpen,onDragStart}){
   const isDir=f[1]==='dir';
   const open=()=>{
-    if(!f[5]) return;
-    if(onOpen) onOpen(f[5]);
-    else if(isDir) load(f[5].path);
-    else download(f[5]);
+    if(!f[5]||!onOpen) return;
+    onOpen(f[5]);
   };
   return (
     <div className={'fm-row'+(sel?' on':'')}
+      draggable={!!onDragStart}
+      onDragStart={onDragStart?e=>{e.stopPropagation();onDragStart(e,f[5]);}:undefined}
       onClick={()=>onSel(sel?null:f[5])}
-      onDoubleClick={e=>{e.stopPropagation();open();}}>
+      onDoubleClick={e=>{e.preventDefault();e.stopPropagation();open();}}>
       <span className="nmz">
         <span className={'i'+(isDir?' dir':'')}
           onClick={e=>{ if(isDir&&f[5]){ e.stopPropagation(); if(onOpen) onOpen(f[5]); else load(f[5].path); } }}>
@@ -1826,6 +2074,7 @@ function Sftp(){
   const [localLoading,setLocalLoading]=useState(false);
   const [localErr,setLocalErr]=useState('');
   const [queue,setQueue]=useState([]);
+  const [dropSide,setDropSide]=useState('');
   const queueRef=useRef([]);
   const activeRef=useRef(false);
   const localReqRef=useRef(0);
@@ -2059,7 +2308,10 @@ function Sftp(){
         <div className="sp"/>
       </div>
       <div className="fm">
-        <div className="fm-card">
+        <div className={'fm-card'+(dropSide==='local'?' drop':'')}
+          onDragOver={e=>{if(Array.from(e.dataTransfer.types).includes('application/x-charon-remote')){e.preventDefault();setDropSide('local');}}}
+          onDragLeave={()=>setDropSide('')}
+          onDrop={e=>{const raw=e.dataTransfer.getData('application/x-charon-remote');setDropSide('');if(!raw)return;e.preventDefault();try{enqueueDownload(JSON.parse(raw));}catch{}}}>
           <div className="fm-top">
             <div className="fm-name"><span className="ic"><Ic n="Monitor" size={14} sw={1.9}/></span>{t('本机')}</div>
             <div className="sp"/>
@@ -2079,6 +2331,7 @@ function Sftp(){
             {!localLoading&&localErr&&<div className="fm-empty err">{localErr}</div>}
             {!localLoading&&!localErr&&L.length===0&&<div className="fm-empty">{t('此目录为空')}</div>}
             {!localLoading&&!localErr&&L.map((f,i)=><SftpRow key={f[5].path} f={f} i={i} sel={selL===f[5]} onSel={setSelL}
+              onDragStart={(e,entry)=>e.dataTransfer.setData('application/x-charon-local',JSON.stringify(entry))}
               onOpen={entry=>entry.kind==='dir'?loadLocal(entry.path):enqueueUpload(entry.path)}/>)}
           </div>
           <div className="fm-foot">{t('本地')} {L.length} {t('项')}</div>
@@ -2089,7 +2342,10 @@ function Sftp(){
           <button title={t('传到本机')} onClick={()=>download()}><Ic n="ChevronLeft" size={12} sw={2.2}/></button>
         </div>
 
-        <div className="fm-card">
+        <div className={'fm-card'+(dropSide==='remote'?' drop':'')}
+          onDragOver={e=>{if(Array.from(e.dataTransfer.types).includes('application/x-charon-local')){e.preventDefault();setDropSide('remote');}}}
+          onDragLeave={()=>setDropSide('')}
+          onDrop={e=>{const raw=e.dataTransfer.getData('application/x-charon-local');setDropSide('');if(!raw)return;e.preventDefault();try{const entry=JSON.parse(raw);if(entry.kind!=='dir')enqueueUpload(entry.path);}catch{}}}>
           <div className="fm-top">
             <div className="fm-conn-wrap">
               <button className="fm-conn" onClick={()=>setHostMenu(v=>!v)}>
@@ -2105,8 +2361,8 @@ function Sftp(){
               </div>}
             </div>
             <div className="sp"/>
-            <button className="fm-btn" onClick={()=>load(path)}>{t('刷新')}</button>
-            <button className="fm-btn primary" onClick={upload} disabled={busy}><Ic n="Upload" size={12} sw={2}/>{t('上传')}</button>
+            <button className="fm-ico" title={t('刷新')} onClick={()=>load(path)}><Ic n="RefreshCw" size={13} sw={2}/></button>
+            <button className="fm-ico primary" title={t('上传')} onClick={upload} disabled={busy}><Ic n="Upload" size={13} sw={2}/></button>
             <button className="fm-ico" title={t('新建文件夹')} onClick={()=>openName('mkdir')} disabled={!hostId||busy}><Ic n="Plus" size={13} sw={2}/></button>
             <button className="fm-ico" title={t('更多')}><Ic n={['Ellipsis','MoreHorizontal']} size={14} sw={2}/></button>
             <div className="fm-search" style={{width:74}}><Ic n="Search" size={11} sw={2}/><input placeholder={t('搜索')} value={q} onChange={e=>setQ(e.target.value)}/></div>
@@ -2122,7 +2378,9 @@ function Sftp(){
             {loading&&<div className="fm-empty">{t('正在读取远端目录…')}</div>}
             {!loading&&err&&<div className="fm-empty err">{err}</div>}
             {!loading&&!err&&R.length===0&&<div className="fm-empty">{host?t('此目录为空'):t('请选择主机')}</div>}
-            {!loading&&!err&&R.map((f,i)=>row(f,i,selR===f[5],setSelR,entry=>entry.kind==='dir'?load(entry.path):download(entry)))}
+            {!loading&&!err&&R.map((f,i)=><SftpRow key={f[5]?f[5].path:f[0]} f={f} i={i} sel={selR===f[5]} onSel={setSelR}
+              onDragStart={(e,entry)=>e.dataTransfer.setData('application/x-charon-remote',JSON.stringify(entry))}
+              onOpen={entry=>entry.kind==='dir'?load(entry.path):download(entry)}/>)}
           </div>
           <div className="fm-foot">
             {err?t('连接失败'):`${R.length} ${t('项')} · ${R.filter(f=>f[1]==='dir').length} ${t('个目录')}`}
@@ -3160,7 +3418,7 @@ function SettingsModal({onClose,lang,setLang,initialSec,syncProv,setSyncProv,clo
             <div className="about-h">
               <img src="logoalt.png" alt="Charon"/>
               <div className="nm">Charon</div>
-              <div className="v">{lang==='en'?`Version ${APP_VERSION} (Build 2026.12) · Windows x64`:`版本 ${APP_VERSION}（Build 2026.12）· Windows x64`}</div>
+              <div className="v">{lang==='en'?`Version ${APP_VERSION} (Alpha) · Windows x64`:`版本 ${APP_VERSION}（Alpha）· Windows x64`}</div>
               <div className="c">© 2026 Charon Studio. All rights reserved.</div>
             </div>
 
@@ -3210,6 +3468,8 @@ function NewHostModal({onClose,onSaved,host}){
   const [groupOpen,setGroupOpen]=useState(false);
   const [groupNew,setGroupNew]=useState(false);
   const [newGroup,setNewGroup]=useState('');
+  const [customGroups,setCustomGroups]=useState([]);
+  useEffect(()=>{listGroups().then(rows=>setCustomGroups(rows.map(r=>r.name).filter(n=>n!=='未分组'))).catch(()=>{});},[]);
   const groupRef=useRef(null);
   useEffect(()=>{
     if(!groupOpen)return;
@@ -3217,9 +3477,16 @@ function NewHostModal({onClose,onSaved,host}){
     document.addEventListener('mousedown',close);
     return ()=>document.removeEventListener('mousedown',close);
   },[groupOpen]);
-  const addGroup=()=>{
+  const addGroup=async()=>{
     const v=newGroup.trim();
     if(!v){setGroupNew(false);return;}
+    try{
+      await createGroup(v);
+      setCustomGroups(g=>g.includes(v)?g:[...g,v]);
+    }catch(e){
+      const m=String(e&&e.message||e);
+      if(!m.includes('已存在')) setErr(m);
+    }
     setGroup(v);setGroupOpen(false);setGroupNew(false);setNewGroup('');
   };
   const jumpOptions=ALL.filter(h=>h.id!==host?.id);
@@ -3231,7 +3498,6 @@ function NewHostModal({onClose,onSaved,host}){
     setErr('');
     if(proto!==0){setErr('当前仅支持 SSH 协议');return;}
     if(!addr.trim()||!user.trim()){setErr('请填写地址和用户名');return;}
-    if(authMethod==='key'&&!keyPath.trim()){setErr('请选择私钥文件');return;}
     const p=Number(port);
     if(!Number.isInteger(p)||p<1||p>65535){setErr('端口必须在 1-65535 之间');return;}
     setBusy(true);
@@ -3252,7 +3518,6 @@ function NewHostModal({onClose,onSaved,host}){
     setErr('');setTestMsg('');
     if(proto!==0){setErr('当前仅支持 SSH 协议');return;}
     if(!addr.trim()||!user.trim()){setErr('请填写地址和用户名');return;}
-    if(authMethod==='key'&&!keyPath.trim()){setErr('请选择私钥文件');return;}
     const p=Number(port);
     if(!Number.isInteger(p)||p<1||p>65535){setErr('端口必须在 1-65535 之间');return;}
     setTesting(true);
@@ -3302,7 +3567,7 @@ function NewHostModal({onClose,onSaved,host}){
                       <button type="button" className={'nh-selitem'+(group?'':' on')} onClick={()=>{setGroup('');setGroupOpen(false);}}>
                         <span>不分组</span>{!group&&<Ic n="Check" size={12} sw={2.4}/>}
                       </button>
-                      {[...new Set([...GROUPS.map(g=>g.name),group].filter(Boolean))].map(name=>(
+                      {[...new Set([...GROUPS.map(g=>g.name),...customGroups,group].filter(Boolean))].filter(n=>n!=='未分组').map(name=>(
                         <button type="button" key={name} className={'nh-selitem'+(group===name?' on':'')} onClick={()=>{setGroup(name);setGroupOpen(false);}}>
                           <span>{t(name)}</span>{group===name&&<Ic n="Check" size={12} sw={2.4}/>}
                         </button>
@@ -3352,7 +3617,7 @@ function NewHostModal({onClose,onSaved,host}){
                     <div className="nh-in"><input type="password" value={secret} onChange={e=>setSecret(e.target.value)} placeholder={editing?'留空则不修改':'留空可在连接时输入'}/></div></div>
                   :authMethod==='key'?<div className="nh-row"><span className="lbl">私钥文件</span>
                     <div className="nh-path-row">
-                      <div className="nh-in"><input value={keyPath} onChange={e=>setKeyPath(e.target.value)} placeholder="选择 id_ed25519 或 .pem"/></div>
+                      <div className="nh-in"><input value={keyPath} onChange={e=>setKeyPath(e.target.value)} placeholder="留空则使用 ~/.ssh/id_ed25519 或 id_rsa"/></div>
                       <button type="button" className="nh-browse" onClick={browse}>浏览…</button>
                     </div></div>
                   :<div className="nh-row"><span className="lbl">Agent</span>
@@ -3434,7 +3699,7 @@ function HostInfoModal({host,onClose}){
       <div className="hi-sub">{host.name}</div>
       <Sec t="主机"/>
       <Row k="主机名" v={host.name}/>
-      <Row k="系统" v={(s&&s.osName)||OS_NAME[host.os]||'—'}/>
+      <Row k="系统" v={(s&&s.osName)||OS_NAME[osKey(host.os)]||'—'}/>
       <Row k="内核" v={(s&&s.kernel)||'—'}/>
       <Row k="处理器" v={(s&&s.cpuModel)||'—'}/>
       <Row k="主 IP" v={host.ip}/>
@@ -3473,10 +3738,9 @@ function ConnectModal({host,trusted,onTrust,onClose,onConnected,seed}){
   const [detail,setDetail]=useState('');
   const [busy,setBusy]=useState(false);
   const fp=(hostKey&&hostKey.fingerprint)||'';
-  const keyName=(host.keyPath||'').split(/[\\/]/).pop()||'';
+  const keyName=(host.keyPath||'').split(/[\\/]/).pop()||'~/.ssh/id_ed25519 / id_rsa';
   const start=async()=>{
     if(busy) return;
-    if(auth===0&&!host.keyPath){setErr(t('请先在主机设置中选择私钥文件'));return;}
     setBusy(true);setErr(null);setDetail('');
     setStep('connecting');setLine(0);
     const timers=[
@@ -3571,7 +3835,7 @@ function ConnectModal({host,trusted,onTrust,onClose,onConnected,seed}){
           {auth===0&&<div>
             <div className="cx-lbl">{t('私钥文件')}</div>
             <div className="cx-keyfile"><span>{keyName||t('未选择私钥')}</span>
-              <span className="cx-keypath">{host.keyPath||''}</span></div>
+              <span className="cx-keypath">{host.keyPath||'默认 OpenSSH 私钥（~/.ssh）'}</span></div>
             <div className="cx-lbl" style={{marginTop:9}}>{t('私钥口令（可选）')}</div>
             <input className="cx-in" type="password" value={passphrase} autoFocus
               placeholder={t('私钥未加密可留空')} onChange={e=>setPassphrase(e.target.value)}
@@ -3934,13 +4198,14 @@ function App(){
   const t=useT();
   const [nav,setNav]=useState('hosts');
   const [view,setView]=useState('grid');
-  const [tabs,setTabs]=useState(['web-01','db','sftp-nas']);
-  const [active,setActive]=useState('web-01');
+  const [tabs,setTabs]=useState([]);
+  const [active,setActive]=useState(null);
   const [palette,setPalette]=useState(false);
   const [drawer,setDrawer]=useState(null);
   const [menu,setMenu]=useState(null);
   const [modal,setModal]=useState(null);
   const [editHost,setEditHost]=useState(null);
+  const [deleteHostTarget,setDeleteHostTarget]=useState(null);
   const [infoHost,setInfoHost]=useState(null);
   const [,setHostRev]=useState(0);
   const pref=(k,f)=>{try{return localStorage.getItem(k)||f}catch{return f}};
@@ -3964,6 +4229,8 @@ function App(){
   const [trusted,setTrusted]=useState([]);
   const [offline,setOffline]=useState([]);
   const [sessions,setSessions]=useState({});
+  const [termContext,setTermContext]=useState(null);
+  useEffect(()=>{ setTermContext(null); },[active]);
   const connectingRef=useRef(false);
   const [rec,setRec]=useState(false);
   const [recStart,setRecStart]=useState(0);
@@ -3989,6 +4256,13 @@ function App(){
     applyHostRows(rows);
     setHostRev(v=>v+1);
     return rows;
+  };
+  const moveHost=async(from,to)=>{
+    if(!from||!to||from===to) return;
+    const ids=ALL.map(h=>h.id).filter(id=>id!==from);
+    const at=ids.indexOf(to);
+    ids.splice(at<0?ids.length:at,0,from);
+    try{await reorderHosts(ids);await reloadHosts();}catch(e){flash(String(e&&e.message||e));}
   };
   useEffect(()=>{
     let alive=true;
@@ -4108,6 +4382,7 @@ function App(){
     setTrusted(v=>v.includes(id)?v:[...v,id]);
     setOffline(v=>v.filter(x=>x!==id));
     if(sessionId) setSessions(s=>({...s,[id]:sessionId}));
+    detectHostOs(id).then(os=>{ if(os){ const h=byId(id); if(h&&h.os!==os) reloadHosts(); } }).catch(()=>{});
     openNow(id);setConnectHost(null);setConnectSeed(null);
   };
   const dupTab=id=>{
@@ -4153,7 +4428,7 @@ function App(){
     if(k==='export'){setNav('logs');exportAudit();}
     if(k==='rec'){
       setNav('hosts');setView('term');
-      if(!tabs.length){setTabs(['web-01']);setActive('web-01');}
+      if(!tabs.length){const first=ALL[0]; if(!first){flash(t('请先添加主机'));return;} setTabs([first.id]);setActive(first.id);}
       else if(!active){setActive(tabs[0]);}
       toggleRec();
     }
@@ -4189,12 +4464,17 @@ function App(){
     if(!nt.length) setView('grid');
   };
   const removeHost=async h=>{
-    if(!window.confirm(`删除主机「${h.name}」？`)) return;
+    setMenu(null);
+    setDeleteHostTarget(h);
+  };
+  const confirmRemoveHost=async()=>{
+    const h=deleteHostTarget; if(!h)return;
     try{
       await deleteHost(h.id);
       setTabs(t=>t.filter(x=>x.split('~')[0]!==h.id));
       if((active||'').split('~')[0]===h.id){setActive(null);setView('grid');}
       const rows=await reloadHosts();
+      setDeleteHostTarget(null);
       flash('主机已删除'+(rows&&rows.length?'':'（列表为空）'));
     }catch(e){flash(String(e&&e.message||e));}
   };
@@ -4228,11 +4508,13 @@ function App(){
           <div className="content">
             {nav==='hosts'&&(view==='grid'
               ?<HostsPage onOpen={openHost} onDrawer={setDrawer} onMenu={openMenu} active={active}
+                 onGroupsChanged={reloadHosts}
+                 onMove={moveHost}
                  onNewHost={()=>{setEditHost(null);setModal('new');}}/>
               :((active||'').split('~')[0]==='sftp-nas'?<Sftp/>:<Workspace active={active} onInfo={setInfoHost}
                  pane={pane} setPane={setPane} show={panelShow} setShow={setPanelShow}
                  offline={offline} rec={rec} recStart={recStart} onRec={toggleRec}
-                 sessions={sessions} theme={theme}
+                 sessions={sessions} theme={theme} termContext={termContext} onTermContext={setTermContext}
                  onSessionClosed={sessionId=>{
                    const hostId=(sessionId||'').split('~')[0];
                    if(hostId) setOffline(v=>v.includes(hostId)?v:[...v,hostId]);
@@ -4277,6 +4559,20 @@ function App(){
           </>}>
           <div style={{fontSize:13,color:'var(--fg-2)',lineHeight:1.7}}>
             {t('关闭窗口后，会话可以继续在后台运行；也可以在设置中修改这个行为。')}
+          </div>
+        </Modal>}
+        {deleteHostTarget&&<Modal title={t('删除主机')} onClose={()=>setDeleteHostTarget(null)} width={430}
+          footer={<>
+            <button className="btn quiet" onClick={()=>setDeleteHostTarget(null)}>{t('取消')}</button>
+            <div style={{flex:1}}/>
+            <button className="btn danger" onClick={confirmRemoveHost}>{t('删除')}</button>
+          </>}>
+          <div className="danger-box">
+            <Ic n="TriangleAlert" size={18}/>
+            <div>
+              <div style={{fontSize:13,color:'var(--fg)',fontWeight:600,marginBottom:4}}>{deleteHostTarget.name}</div>
+              <div style={{fontSize:12,color:'var(--fg-2)',lineHeight:1.6}}>{t('删除后无法恢复，已保存的凭据也会一并移除。')}</div>
+            </div>
           </div>
         </Modal>}
         {toast&&<div className="toast">{toast}</div>}

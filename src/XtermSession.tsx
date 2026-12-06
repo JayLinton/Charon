@@ -48,6 +48,7 @@ export default function XtermSession({
   broadcast,
   search,
   onSearchResults,
+  onContext,
 }: {
   sessionId: string;
   theme: string;
@@ -56,6 +57,7 @@ export default function XtermSession({
   broadcast?: (data: string) => void;
   search?: { q: string; step: number } | null;
   onSearchResults?: (count: number, index: number) => void;
+  onContext?: (ctx: { selection: string; visible: string }) => void;
 }) {
   const hostRef = useRef<HTMLDivElement>(null);
   const fitRef = useRef<HTMLDivElement>(null);
@@ -71,6 +73,8 @@ export default function XtermSession({
   inputRef.current = onInput;
   const broadcastRef = useRef(broadcast);
   broadcastRef.current = broadcast;
+  const contextRef = useRef(onContext);
+  contextRef.current = onContext;
 
   useEffect(() => {
     let disposed = false;
@@ -81,8 +85,11 @@ export default function XtermSession({
     let unsubscribeStatus: (() => void) | null = null;
     let dataDisposable: { dispose: () => void } | null = null;
     let searchDisposable: { dispose: () => void } | null = null;
+    let selectionDisposable: { dispose: () => void } | null = null;
+    let writeDisposable: { dispose: () => void } | null = null;
     let contextHandler: ((event: MouseEvent) => void) | null = null;
     let refitTimer: ReturnType<typeof setTimeout> | null = null;
+    let contextTimer: ReturnType<typeof setTimeout> | null = null;
     let closed = false;
 
     const boot = async () => {
@@ -209,6 +216,26 @@ export default function XtermSession({
         else void sshWrite(sessionId, data);
       });
 
+      const emitContext = () => {
+        if (!term || disposed) return;
+        const buffer = term.buffer.active;
+        const end = Math.min(buffer.length, buffer.viewportY + term.rows);
+        const lines: string[] = [];
+        for (let y = buffer.viewportY; y < end; y++) {
+          lines.push(buffer.getLine(y)?.translateToString(true) ?? "");
+        }
+        contextRef.current?.({ selection: term.getSelection(), visible: lines.join("\n") });
+      };
+      selectionDisposable = term.onSelectionChange(emitContext);
+      writeDisposable = term.onWriteParsed(() => {
+        if (contextTimer) return;
+        contextTimer = setTimeout(() => {
+          contextTimer = null;
+          emitContext();
+        }, 500);
+      });
+      emitContext();
+
       resizeObserver = new ResizeObserver(() => {
         if (!fit || !term || disposed) return;
         try {
@@ -232,9 +259,12 @@ export default function XtermSession({
     return () => {
       disposed = true;
       if (refitTimer) clearTimeout(refitTimer);
+      if (contextTimer) clearTimeout(contextTimer);
       resizeObserver?.disconnect();
       dataDisposable?.dispose();
       searchDisposable?.dispose();
+      selectionDisposable?.dispose();
+      writeDisposable?.dispose();
       unsubscribeData?.();
       unsubscribeStatus?.();
       if (hostRef.current && contextHandler) {
