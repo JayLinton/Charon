@@ -66,8 +66,11 @@ import {
   sftpMkdir,
   sftpPickDownload,
   sftpPickUpload,
+  sftpReadText,
   sftpRemove,
   sftpRename,
+  sftpWriteText,
+  sftpCopy,
   sftpUpload,
   sshConnect,
   sshTest,
@@ -150,7 +153,8 @@ const EN={
  '全部主机':'All Hosts','新建主机':'New Host','请先添加主机':'Add a host first','搜索名称、IP 或标签':'Search name, IP or tag',
  '全部':'All','在线':'Online','离线':'Offline','紧凑':'Compact','舒适':'Comfortable','排序':'Sort','卡片视图':'Grid view','列表视图':'List view',
  '分组管理':'Group management','导入':'Import','隐私模式':'Privacy mode','导入主机将在后续版本提供':'Host import is coming soon','隐私模式将在后续版本提供':'Privacy mode is coming soon',
- '编辑':'Edit','预览':'Preview','剪切':'Cut','粘贴':'Paste','收藏':'Favorite','重新连接':'Reconnect',
+ '编辑':'Edit','预览':'Preview','剪切':'Cut','已剪切':'Cut','粘贴':'Paste','已粘贴':'Pasted','收藏':'Favorite','重新连接':'Reconnect',
+'正在读取文件…':'Reading file…',
  '新分组名称':'New group name','添加':'Add','保存':'Save','取消':'Cancel','重命名':'Rename','删除':'Delete','还没有分组':'No groups yet','完成':'Done',
   '删除分组':'Delete group','组内主机会移到「未分组」。':'Its hosts will move to Ungrouped.',
   '删除主机':'Delete host','删除后无法恢复，已保存的凭据也会一并移除。':'This cannot be undone. The saved credential will also be removed.',
@@ -1184,7 +1188,11 @@ function Monitor({h,onInfo,pane,setPane,onAISettings,termContext}){
   const [sfBusy,setSfBusy]=useState(false);
   const [sfName,setSfName]=useState(null);
   const [sfVal,setSfVal]=useState('');
-  const [sfEdit,setSfEdit]=useState('');
+  const [sfPathEdit,setSfEdit]=useState('');
+  const [sfClip,setSfClip]=useState(null);
+  const [sfEditFile,setSfEditFile]=useState(null);
+  const [sfEditText,setSfEditText]=useState('');
+  const [sfEditBusy,setSfEditBusy]=useState(false);
   const sfReq=useRef(0);
   const sfParent=p=>{
     const v=(p||'').replace(/[\\/]+$/,'');
@@ -1241,6 +1249,37 @@ function Monitor({h,onInfo,pane,setPane,onAISettings,termContext}){
       setSfName(null);await sfLoad(sfPath||undefined);
     }catch(e){setSfMsg(String(e&&e.message?e.message:e));}
     finally{setSfBusy(false);}
+  };
+  const sfCopy=()=>{if(sfSel){setSfClip({kind:'copy',path:sfSel.path,name:sfSel.name});setSfMsg(t('已复制'));}};
+  const sfCut=()=>{if(sfSel){setSfClip({kind:'cut',path:sfSel.path,name:sfSel.name});setSfMsg(t('已剪切'));}};
+  const sfPaste=async()=>{
+    if(!h?.id||!sfClip||sfBusy)return;
+    try{
+      setSfBusy(true);
+      const to=sfJoin(sfPath,sfClip.name);
+      if(sfClip.kind==='cut') await sftpRename(h.id,sfClip.path,to);
+      else await sftpCopy(h.id,sfClip.path,to);
+      setSfClip(null);setSfMsg(t('已粘贴'));await sfLoad(sfPath||undefined);
+    }catch(e){setSfMsg(String(e&&e.message?e.message:e));}
+    finally{setSfBusy(false);}
+  };
+  const sfOpenEdit=async()=>{
+    if(!h?.id||!sfSel||sfSel.kind==='dir')return;
+    try{
+      setSfMsg(t('正在读取文件…'));
+      const text=await sftpReadText(h.id,sfSel.path);
+      setSfEditFile(sfSel);setSfEditText(text);setSfMsg('');
+    }catch(e){setSfMsg(String(e&&e.message?e.message:e));}
+  };
+  const sfSaveEdit=async()=>{
+    if(!h?.id||!sfEditFile||sfEditBusy)return;
+    try{
+      setSfEditBusy(true);
+      await sftpWriteText(h.id,sfEditFile.path,sfEditText);
+      setSfEditFile(null);setSfEditText('');setSfMsg(t('已保存'));
+      await sfLoad(sfPath||undefined);
+    }catch(e){setSfMsg(String(e&&e.message?e.message:e));}
+    finally{setSfEditBusy(false);}
   };
   useEffect(()=>{
     if(!h?.id){setStats(null);setHist({cpu:[],mem:[],net:[],disk:[]});setRates({rx:0,tx:0});prevNet.current=null;return;}
@@ -1564,9 +1603,9 @@ function Monitor({h,onInfo,pane,setPane,onAISettings,termContext}){
         {!h?.id?<div className="fm-empty" style={{paddingTop:20}}>{t('请先打开一个主机')}</div>:<>
           <div className="sf-bar">
             <button className="sbi" title={t('上一级')} onClick={()=>sfLoad(sfParent(sfPath))}><Ic n="ArrowUp" size={13} sw={2}/></button>
-            <div className="fpath"><input value={sfEdit} onChange={e=>setSfEdit(e.target.value)}
-              onKeyDown={e=>{if(e.key==='Enter')sfLoad(sfEdit);else if(e.key==='Escape'){setSfEdit(sfPath||'/');e.currentTarget.blur();}}}
-              title={sfEdit||'/'}/></div>
+            <div className="fpath"><input value={sfPathEdit} onChange={e=>setSfEdit(e.target.value)}
+              onKeyDown={e=>{if(e.key==='Enter')sfLoad(sfPathEdit);else if(e.key==='Escape'){setSfEdit(sfPath||'/');e.currentTarget.blur();}}}
+              title={sfPathEdit||'/'}/></div>
             <button className="sbi" title={t('刷新')} onClick={()=>sfLoad(sfPath||undefined)}><Ic n="RefreshCw" size={12} sw={2}/></button>
           </div>
 
@@ -1579,10 +1618,10 @@ function Monitor({h,onInfo,pane,setPane,onAISettings,termContext}){
           </div>
 
           <div className="sf-actions">
-            <button disabled title={t('即将上线')}>{t('编辑')}</button>
-            <button disabled={!sfSel} onClick={()=>{if(sfSel)copyText(sfSel.path);}}>{t('复制')}</button>
-            <button disabled title={t('即将上线')}>{t('剪切')}</button>
-            <button disabled title={t('即将上线')}>{t('粘贴')}</button>
+            <button disabled={!sfSel||sfSel.kind==='dir'} onClick={sfOpenEdit}>{t('编辑')}</button>
+            <button disabled={!sfSel} onClick={sfCopy}>{t('复制')}</button>
+            <button disabled={!sfSel} onClick={sfCut}>{t('剪切')}</button>
+            <button disabled={!sfClip||sfBusy} onClick={sfPaste}>{t('粘贴')}</button>
             <button disabled={!sfSel} onClick={()=>{if(sfSel){setSfName('rename');setSfVal(sfSel.name);}}}>{t('重命名')}</button>
           </div>
 
@@ -1604,12 +1643,17 @@ function Monitor({h,onInfo,pane,setPane,onAISettings,termContext}){
               ))}
           </div>
           {sfMsg&&<div className="sf-msg">{sfMsg}</div>}
-          {sfName&&<Modal title={t(sfName==='mkdir'?'新建文件夹':'重命名')} onClose={()=>setSfName(null)} width={360}
+          {sfEditFile&&createPortal(<Modal title={`${t('编辑')} · ${sfEditFile.name}`} onClose={()=>{setSfEditFile(null);setSfEditText('');}} width={680}
+            footer={<><button className="btn" onClick={()=>{setSfEditFile(null);setSfEditText('');}}>{t('取消')}</button>
+              <button className="btn primary" disabled={sfEditBusy} onClick={sfSaveEdit}>{sfEditBusy?t('保存中…'):t('保存')}</button></>}>
+            <textarea className="sf-edit" value={sfEditText} autoFocus spellCheck={false} onChange={e=>setSfEditText(e.target.value)}/>
+          </Modal>,layer)}
+          {sfName&&createPortal(<Modal title={t(sfName==='mkdir'?'新建文件夹':'重命名')} onClose={()=>setSfName(null)} width={360}
             footer={<><button className="btn" onClick={()=>setSfName(null)}>{t('取消')}</button>
               <button className="btn primary" disabled={!sfVal.trim()||sfBusy} onClick={sfSubmit}>{t('确定')}</button></>}>
             <div className="field"><label>{t('名称')}</label><input value={sfVal} autoFocus onChange={e=>setSfVal(e.target.value)}
               onKeyDown={e=>{if(e.key==='Enter')sfSubmit();}}/></div>
-          </Modal>}
+          </Modal>,layer)}
         </>}
       </>}
 

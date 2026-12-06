@@ -18,11 +18,15 @@ Windows 上的现代化 SSH 客户端：真实终端、SFTP、端口转发、加
 ![React](https://img.shields.io/badge/React-18-61DAFB?style=flat-square&logo=react&logoColor=black)
 ![TypeScript](https://img.shields.io/badge/TypeScript-5.9-3178C6?style=flat-square&logo=typescript&logoColor=white)
 ![Windows](https://img.shields.io/badge/Windows-10%20%2F%2011-0078D4?style=flat-square&logo=windows&logoColor=white)
-![Version](https://img.shields.io/badge/version-0.5.2-2EA44F?style=flat-square)
+![Version](https://img.shields.io/badge/version-0.5.4-2EA44F?style=flat-square)
 
 </div>
 
 ---
+
+> [!WARNING]
+> **本项目处于开发中状态。** 功能、数据库结构和同步格式仍可能随时变化，请勿直接用于关键生产环境。
+> 使用前请先备份主机配置与加密仓库，并在自己的环境中审查代码与网络行为；因使用本软件造成的数据丢失或连接事故，需自行承担风险。
 
 ![Charon 主机总览](assets/charon-overview.png)
 
@@ -47,7 +51,7 @@ Charon 想同时做到两边：
 | **跳板机** | 多级 ProxyJump（最多 8 级）；每一跳与目标机分别校验指纹，分别使用各自保存的认证方式 |
 | **终端** | xterm.js、256 色、分屏（左右 / 上下）、广播输入、滚动缓冲、断线重连、自动重连 |
 | **终端体验** | 复制粘贴快捷键、右键复制/粘贴、可点击超链接、`Ctrl+F` 查找、命令块复制 |
-| **SFTP** | 本地与远端目录真实浏览、上传 / 下载、传输队列、进度、取消、新建 / 重命名 / 删除；右侧面板可直接浏览当前主机并上传 / 下载 |
+| **SFTP** | 本地与远端目录真实浏览、上传 / 下载、传输队列、进度、取消、新建 / 重命名 / 删除；支持远端文本编辑、复制 / 剪切 / 粘贴；右侧面板可直接浏览当前主机并上传 / 下载 |
 | **端口转发** | 本地转发、远端转发、动态 SOCKS5；规则持久化，运行状态实时显示 |
 | **会话审计** | 录制输入输出、会话事件、导出 JSON 审计日志；录制前给出敏感信息提示 |
 | **加密同步** | AES-256-GCM + Argon2id 加密备份；支持本地文件、WebDAV、GitHub Gist |
@@ -118,7 +122,7 @@ pnpm tauri build
 输出：
 
 ```text
-src-tauri/target/release/bundle/nsis/Charon_0.5.2_x64-setup.exe
+src-tauri/target/release/bundle/nsis/Charon_0.5.4_x64-setup.exe
 ```
 
 安装包也可以从 GitHub Releases 获取；如果暂未发布，使用上面的源码构建即可。
@@ -197,13 +201,13 @@ pnpm version:patch   # 或 version:minor / version:major
 
 - [x] 壳层与 1440×900 原生窗口
 - [x] 主机 SQLite 持久化与 Windows 凭据
-- [x] 真实 SSH：密码 / 私钥 / Agent / 单级跳板机
-- [x] 真实 SFTP、本地目录、传输队列
+- [x] 真实 SSH：密码 / 私钥 / Agent / 多级跳板机
+- [x] 真实 SFTP、本地目录、传输队列、文本编辑与复制 / 剪切 / 粘贴
 - [x] 本地 / 远端 / SOCKS5 端口转发
 - [x] 加密 WebDAV / Gist 同步与字段级合并
 - [x] AI 流式对话、Docker、真实监控
 - [x] 托盘、开机启动、自动更新检查
-- [x] 多级跳板机与 SFTP / 转发经跳板机
+- [x] 多级跳板机覆盖 SFTP / 转发 / 监控 / Docker
 - [ ] SOCKS5 认证、转发端口范围与更细粒度权限
 - [ ] 性能、可访问性与长期稳定性打磨
 - [ ] 正式代码签名与发布通道

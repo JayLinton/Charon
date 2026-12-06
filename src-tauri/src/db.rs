@@ -369,11 +369,8 @@ pub fn delete(conn: &Connection, id: i64) -> Result<(), String> {
 }
 
 pub fn set_host_os(conn: &Connection, id: i64, os: &str) -> Result<(), String> {
-    conn.execute(
-        "UPDATE hosts SET os=?1 WHERE id=?2",
-        params![os, id],
-    )
-    .map_err(|e| e.to_string())?;
+    conn.execute("UPDATE hosts SET os=?1 WHERE id=?2", params![os, id])
+        .map_err(|e| e.to_string())?;
     Ok(())
 }
 

@@ -200,6 +200,90 @@ pub async fn sftp_remove(
 }
 
 #[tauri::command]
+pub async fn sftp_read_text(
+    db_state: State<'_, DbState>,
+    host_id: String,
+    path: String,
+) -> Result<String, String> {
+    let connection = open_sftp_session(&db_state, &host_id).await?;
+    let metadata = connection
+        .sftp
+        .metadata(path.trim())
+        .await
+        .map_err(|value| error("读取远端文件信息失败", value))?;
+    if metadata.file_type().is_dir() {
+        return Err("不能编辑文件夹".into());
+    }
+    if metadata.size.unwrap_or(0) > 2 * 1024 * 1024 {
+        return Err("文件超过 2 MiB，暂不支持内置编辑".into());
+    }
+    let data = connection
+        .sftp
+        .read(path.trim())
+        .await
+        .map_err(|value| error("读取远端文件失败", value))?;
+    String::from_utf8(data).map_err(|_| "文件不是 UTF-8 文本，无法内置编辑".to_string())
+}
+
+#[tauri::command]
+pub async fn sftp_write_text(
+    db_state: State<'_, DbState>,
+    host_id: String,
+    path: String,
+    content: String,
+) -> Result<(), String> {
+    let connection = open_sftp_session(&db_state, &host_id).await?;
+    let mut file = connection
+        .sftp
+        .create(path.trim())
+        .await
+        .map_err(|value| error("打开远端文件失败", value))?;
+    file.write_all(content.as_bytes())
+        .await
+        .map_err(|value| error("写入远端文件失败", value))?;
+    file.flush()
+        .await
+        .map_err(|value| error("写入远端文件失败", value))
+}
+
+#[tauri::command]
+pub async fn sftp_copy(
+    db_state: State<'_, DbState>,
+    host_id: String,
+    from: String,
+    to: String,
+) -> Result<(), String> {
+    let connection = open_sftp_session(&db_state, &host_id).await?;
+    let metadata = connection
+        .sftp
+        .metadata(from.trim())
+        .await
+        .map_err(|value| error("读取远端文件信息失败", value))?;
+    if metadata.file_type().is_dir() {
+        return Err("暂不支持复制文件夹".into());
+    }
+    if metadata.size.unwrap_or(0) > 64 * 1024 * 1024 {
+        return Err("文件超过 64 MiB，暂不支持远端复制".into());
+    }
+    let data = connection
+        .sftp
+        .read(from.trim())
+        .await
+        .map_err(|value| error("读取远端文件失败", value))?;
+    let mut file = connection
+        .sftp
+        .create(to.trim())
+        .await
+        .map_err(|value| error("创建目标文件失败", value))?;
+    file.write_all(&data)
+        .await
+        .map_err(|value| error("写入目标文件失败", value))?;
+    file.flush()
+        .await
+        .map_err(|value| error("写入目标文件失败", value))
+}
+
+#[tauri::command]
 pub async fn sftp_rename(
     db_state: State<'_, DbState>,
     host_id: String,

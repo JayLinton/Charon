@@ -372,6 +372,21 @@ export async function sftpRename(hostId: string, from: string, to: string): Prom
   await invoke("sftp_rename", { hostId, from, to });
 }
 
+export async function sftpReadText(hostId: string, path: string): Promise<string> {
+  requireDesktop("SFTP");
+  return invoke<string>("sftp_read_text", { hostId, path });
+}
+
+export async function sftpWriteText(hostId: string, path: string, content: string): Promise<void> {
+  requireDesktop("SFTP");
+  await invoke("sftp_write_text", { hostId, path, content });
+}
+
+export async function sftpCopy(hostId: string, from: string, to: string): Promise<void> {
+  requireDesktop("SFTP");
+  await invoke("sftp_copy", { hostId, from, to });
+}
+
 export async function sftpPickUpload(): Promise<string | null> {
   requireDesktop("SFTP");
   return invoke<string | null>("sftp_pick_upload");

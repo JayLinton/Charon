@@ -855,7 +855,11 @@ pub(crate) async fn exec_on_host(
     let cache_key = format!(
         "{}|{}|{}",
         host.id,
-        jumps.iter().map(|j| j.id.as_str()).collect::<Vec<_>>().join(","),
+        jumps
+            .iter()
+            .map(|j| j.id.as_str())
+            .collect::<Vec<_>>()
+            .join(","),
         method
     );
     let cached = {
@@ -885,7 +889,10 @@ pub(crate) async fn exec_on_host(
                 };
             let target = Arc::new(chain.target);
             let jumps = chain.jumps.into_iter().map(Arc::new).collect::<Vec<_>>();
-            let entry = Arc::new(CachedExec { target: target.clone(), _jumps: jumps });
+            let entry = Arc::new(CachedExec {
+                target: target.clone(),
+                _jumps: jumps,
+            });
             exec_handles().lock().await.insert(cache_key.clone(), entry);
             target
         }
@@ -983,10 +990,7 @@ pub async fn detect_host_os(
     let numeric_id = host_id
         .parse::<i64>()
         .map_err(|_| "无效的主机 id".to_string())?;
-    let conn = db_state
-        .db
-        .lock()
-        .map_err(|_| "数据库繁忙".to_string())?;
+    let conn = db_state.db.lock().map_err(|_| "数据库繁忙".to_string())?;
     db::set_host_os(&conn, numeric_id, os)?;
     Ok(os.to_string())
 }
@@ -997,10 +1001,7 @@ mod tests {
 
     #[test]
     fn identifies_centos_family() {
-        assert_eq!(
-            os_key("ID=\"centos\"\nID_LIKE=\"rhel fedora\"\n"),
-            "centos"
-        );
+        assert_eq!(os_key("ID=\"centos\"\nID_LIKE=\"rhel fedora\"\n"), "centos");
         assert_eq!(os_key("ID=rocky\n"), "centos");
     }
 

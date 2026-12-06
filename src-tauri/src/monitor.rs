@@ -361,7 +361,10 @@ fn parse_network(text: &str) -> NetworkInfo {
             .and_then(|v| v.split('"').next())
             .unwrap_or("—")
             .to_string();
-        if let Some(existing) = ports.iter_mut().find(|p| p.port == port && p.process == process) {
+        if let Some(existing) = ports
+            .iter_mut()
+            .find(|p| p.port == port && p.process == process)
+        {
             existing.connections += 1;
         } else {
             ports.push(ListenPort {
@@ -414,7 +417,8 @@ mod tests {
 
     #[test]
     fn parses_process_rows() {
-        let rows = parse_processes(" 1 root S 0.1 1.2 systemd\n 42 deploy R 12.5 3.4 nginx: worker\n");
+        let rows =
+            parse_processes(" 1 root S 0.1 1.2 systemd\n 42 deploy R 12.5 3.4 nginx: worker\n");
         assert_eq!(rows.len(), 2);
         assert_eq!(rows[1].pid, 42);
         assert_eq!(rows[1].command, "nginx: worker");

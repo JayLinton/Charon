@@ -18,11 +18,16 @@ an AI assistant and remote monitoring — all inside a single native window.
 ![React](https://img.shields.io/badge/React-18-61DAFB?style=flat-square&logo=react&logoColor=black)
 ![TypeScript](https://img.shields.io/badge/TypeScript-5.9-3178C6?style=flat-square&logo=typescript&logoColor=white)
 ![Windows](https://img.shields.io/badge/Windows-10%20%2F%2011-0078D4?style=flat-square&logo=windows&logoColor=white)
-![Version](https://img.shields.io/badge/version-0.5.2-2EA44F?style=flat-square)
+![Version](https://img.shields.io/badge/version-0.5.4-2EA44F?style=flat-square)
 
 </div>
 
 ---
+
+> [!WARNING]
+> **This project is under active development.** Features, database schema and sync formats may
+> change without notice. Do not rely on it for critical production work. Back up host configs and
+> encrypted vaults, and review the code and network behavior in your own environment first.
 
 ![Charon host overview](assets/charon-overview-en.png)
 
@@ -52,7 +57,7 @@ Charon tries to be both:
 | **Jump hosts** | Multi-hop ProxyJump (up to 8 hops); every hop and the target verify host keys separately and use their own saved credentials |
 | **Terminal** | xterm.js, 256 colors, split panes (horizontal / vertical), broadcast input, scrollback, reconnect and auto-reconnect |
 | **Terminal UX** | Copy/paste shortcuts, right-click copy or paste, clickable links, `Ctrl+F` find, command-block copy |
-| **SFTP** | Real local and remote browsing, upload/download, transfer queue, progress, cancel, mkdir/rename/delete; the right panel browses the active host directly |
+| **SFTP** | Real local and remote browsing, upload/download, transfer queue, progress, cancel, mkdir/rename/delete; remote text editing and copy/cut/paste; the right panel browses the active host directly |
 | **Port forwarding** | Local, remote and dynamic SOCKS5; rules persist and show live status |
 | **Session audit** | Record input/output and session events, export JSON audit logs, with a sensitive-data warning |
 | **Encrypted sync** | AES-256-GCM + Argon2id vault; local file, WebDAV and GitHub Gist providers |
@@ -132,7 +137,7 @@ pnpm tauri build
 Output:
 
 ```text
-src-tauri/target/release/bundle/nsis/Charon_0.5.2_x64-setup.exe
+src-tauri/target/release/bundle/nsis/Charon_0.5.4_x64-setup.exe
 ```
 
 The installer may also be available from GitHub Releases. If no release is published yet, use the
@@ -217,12 +222,12 @@ The script keeps `package.json`, `Cargo.toml`, `Cargo.lock`, `tauri.conf.json` a
 - [x] Shell and 1440×900 native window
 - [x] SQLite host persistence and Windows credentials
 - [x] Real SSH: password / private key / Agent / multi-hop jump hosts
-- [x] Real SFTP, local pane, transfer queue
+- [x] Real SFTP, local pane, transfer queue, remote text editing and copy / cut / paste
 - [x] Local / remote / SOCKS5 port forwarding
 - [x] Encrypted WebDAV / Gist sync with field-level merge
 - [x] Streaming AI chat, Docker, real monitoring
 - [x] Tray, launch at login, update checks
-- [x] Multi-hop jump hosts; SFTP and forwarding through jump hosts
+- [x] Jump chains across SFTP / forwarding / monitoring / Docker
 - [ ] SOCKS5 auth, forwarding port ranges, finer-grained permissions
 - [ ] Performance, accessibility and long-term stability
 - [ ] Trusted code signing and a public release channel
