@@ -299,6 +299,33 @@ const EN={
  '全部采用云端':'Use cloud for all','应用选择':'Apply choices','发现':'Found',
  '处冲突，请逐项选择':'conflicts; choose each field','冲突已处理':'Conflicts applied',
  '协议':'Protocol','认证':'Auth','分组':'Group','标签':'Tags','备注':'Note','系统':'OS','状态':'Status',
+ '核':'cores','运行':'Up','实时数据不可用':'Live data unavailable','概览':'Overview','进程':'Processes','网络':'Network',
+ '用户 / 系统':'User / System','I/O 等待':'I/O wait','负载 (1/5/15m)':'Load (1/5/15m)',
+ '内存':'Memory','已用':'Used','缓存':'Cache','缓冲':'Buffers','空闲':'Free','总量':'Total','可用':'Available',
+ '历史趋势':'History','交换空间':'Swap','换入':'Swap in','换出':'Swap out','收起详情':'Collapse','展开详情':'Expand',
+ '网络下行':'Network download','磁盘使用':'Disk usage','上行':'Upload','全部接口':'All interfaces','实时流量':'Live traffic',
+ '接收':'Receive','发送':'Send','累计':'Total','接口':'Interfaces','监听端口':'Listening ports','连接':'connections',
+ '全部':'All','运行中':'Running','休眠':'Sleeping','僵尸':'Zombie','我的':'Mine','列表':'List','树状':'Tree','进程':'Process',
+ '内存':'Memory','显示':'Showing','按住 Ctrl 多选':'Hold Ctrl to multi-select','名称、PID 或用户':'Name, PID or user',
+ '个':'','开机以来':'Since boot',
+ '文件管理':'File manager','支持点击勾选、右键菜单与拖拽传输':'Click to select, right-click for menu, or drag to transfer',
+ '更多':'More','搜索':'Search','取消选择':'Clear selection','修改时间':'Modified','大小':'Size','种类':'Type',
+ '正在读取本地目录…':'Reading local directory…','本地':'Local','项':'items','个目录':'folders',
+ '后退':'Back','前进':'Forward','上一级':'Up one level','编辑路径':'Edit path','传到远程':'Transfer to remote','传到本机':'Transfer to local',
+ '文件夹':'Folder','文件':'File','已上传':'Uploaded','已下载':'Downloaded','本地已存在':'Already exists locally','覆盖？':'Overwrite?',
+ '确定删除':'Delete','已删除':'Deleted','传输队列':'Transfers','清除已完成':'Clear completed','等待中':'Queued','传输中':'Transferring',
+ '已完成':'Completed','已取消':'Canceled','失败':'Failed','删除':'Delete','下载':'Download',
+ '类型':'Type','本地地址':'Local address','远端地址':'Remote address','经由主机':'Via host','状态':'Status',
+ '条生效 · 随会话建立与回收':'active · tied to the session','新建规则':'New rule','已启动':'Started','已停止':'Stopped',
+ '停止隧道':'Stop tunnel','启动隧道':'Start tunnel','生效中':'Active','删除规则':'Delete rule','还没有端口转发规则':'No port forwarding rules yet',
+ '本地转发只监听 127.0.0.1；隧道随应用退出回收，规则自动保存。':'Local forwarding listens on 127.0.0.1 only; tunnels close when the app exits.',
+ '新建端口转发':'New port forwarding','创建规则':'Create rule','目标地址':'Target address','SOCKS 端口':'SOCKS port','目标端口':'Target port',
+ '本地端口':'Local port','远端绑定':'Remote bind','远端端口':'Remote port','规则已创建':'Rule created',
+ '请选择经由主机':'Select a host','远端地址不能为空':'Remote address is required',
+ '本地端口必须在 1-65535 之间':'Local port must be 1–65535','远端端口必须在 1-65535 之间':'Remote port must be 1–65535',
+ '本地监听 127.0.0.1，通过所选 SSH 主机访问远端地址。':'Listen on 127.0.0.1 and reach the remote target through the selected SSH host.',
+ '在远端监听指定端口，转发回本机目标地址。':'Listen on the remote server and forward back to a local target.',
+ '在本机提供 SOCKS5 代理，经所选 SSH 主机转发流量。':'Run a local SOCKS5 proxy through the selected SSH host.',
 };
 const useT=()=>{const l=useLang();return zh=>(l==='en'?(EN[zh]||zh):zh);};
 
@@ -321,6 +348,19 @@ const GROUP_ORDER=['生产','预发','本机'];
 let GROUPS=DEMO_GROUPS;
 let ALL=GROUPS.flatMap(g=>g.hosts.map(h=>({...h,group:g.name})));
 let byId=id=>ALL.find(h=>h.id===id);
+const jumpChain=host=>{
+  const names=[];
+  const seen=new Set();
+  let cur=host;
+  while(cur&&cur.jumpHostId&&cur.jumpHostId!=='0'&&!seen.has(cur.id)){
+    seen.add(cur.id);
+    const parent=byId(cur.jumpHostId);
+    if(!parent) break;
+    names.unshift(parent.name);
+    cur=parent;
+  }
+  return names;
+};
 function applyHostRows(rows){
   if(!rows||!rows.length) return;
   ALL=rows.map(r=>({
@@ -872,7 +912,7 @@ function Monitor({h,onInfo,pane,setPane,onAISettings}){
   const risky=c=>/rm\s+-|prune|systemctl\s+restart|reboot|shutdown|drop\s+table|truncate|kill\s+-9/i.test(c);
   const runCmd=(name,cmd)=>{ if(risky(cmd)) setDanger({name,cmd}); else setRan(name); };
   useEffect(()=>{ if(!ran) return; const id=setTimeout(()=>setRan(null),1600); return ()=>clearTimeout(id); },[ran]);
-  const [tab,setTab]=useState('概览');
+  const [tab,setTab]=useState('overview');
   const [msgs,setMsgs]=useState([]);
   const [q,setQ]=useState('');
   const [stream,setStream]=useState(false);
@@ -1047,20 +1087,20 @@ function Monitor({h,onInfo,pane,setPane,onAISettings}){
         <div className="badge"><OsIcon os={h.os} size={21}/></div>
         <div style={{flex:1,minWidth:0}}>
           <button className="hn" onClick={()=>onInfo&&onInfo({...h,stats:stats||null})}>{h.name}<Ic n="ChevronRight" size={13} sw={2.2}/></button>
-          <div className="hs">{S.osName||OS_NAME[h.os]||'Linux'} · {S.cores||1} 核</div>
-          <div className="hm">{h.ip} · 运行 {S.uptime||'—'}{statsErr?' · 实时数据不可用':''}</div>
+          <div className="hs">{S.osName||OS_NAME[h.os]||'Linux'} · {S.cores||1} {t('核')}</div>
+          <div className="hm">{h.ip} · {t('运行')} {S.uptime||'—'}{statsErr?' · '+t('实时数据不可用'):''}</div>
         </div>
       </div>
 
       <div className="mon-tabs">
         <div className="mseg">
-          {['概览','进程','网络'].map(t=>(
-            <button key={t} className={tab===t?'on':''} onClick={()=>setTab(t)}>{t}</button>
+          {[['overview','概览'],['process','进程'],['network','网络']].map(([key,label])=>(
+            <button key={key} className={tab===key?'on':''} onClick={()=>setTab(key)}>{t(label)}</button>
           ))}
         </div>
       </div>
 
-      {tab==='概览'&&<>
+      {tab==='overview'&&<>
         <div className="mcard">
           <div className="mc-h"><span className="k">CPU</span><span className="v">{S.cpu}<small>%</small></span></div>
           <div className="mspark">
@@ -1069,9 +1109,9 @@ function Monitor({h,onInfo,pane,setPane,onAISettings}){
             <MSPark data={cpu} area uid="gsp-cpu" dot/>
           </div>
           <div className="mstats">
-            <div><div className="l">用户 / 系统</div><div className="n">{Math.round(S.cpu*0.4)}% / {Math.round(S.cpu*0.6)}%</div></div>
-            <div><div className="l">I/O 等待</div><div className="n">0.0%</div></div>
-            <div><div className="l">负载 (1/5/15m)</div><div className="n">{S.load1.toFixed(2)} · {S.load5.toFixed(2)} · {S.load15.toFixed(2)}</div></div>
+            <div><div className="l">{t('用户 / 系统')}</div><div className="n">{Math.round(S.cpu*0.4)}% / {Math.round(S.cpu*0.6)}%</div></div>
+            <div><div className="l">{t('I/O 等待')}</div><div className="n">0.0%</div></div>
+            <div><div className="l">{t('负载 (1/5/15m)')}</div><div className="n">{S.load1.toFixed(2)} · {S.load5.toFixed(2)} · {S.load15.toFixed(2)}</div></div>
           </div>
           <div className="mtrack"><i style={{width:`${Math.min(100,S.cpu)}%`}}/></div>
           {openCpu&&<div className="msec">
@@ -1091,13 +1131,13 @@ function Monitor({h,onInfo,pane,setPane,onAISettings}){
             </div>
           </div>}
           <button className={'more'+(openCpu?' open':'')} onClick={()=>setOpenCpu(v=>!v)}>
-            {openCpu?'收起详情':'展开详情'} <Ic n="ChevronDown" size={11} sw={2}/>
+            {t(openCpu?'收起详情':'展开详情')} <Ic n="ChevronDown" size={11} sw={2}/>
           </button>
         </div>
 
         <div className="mcard">
           <div className="mc-h">
-            <span className="k">内存</span>
+            <span className="k">{t('内存')}</span>
             <span className="mc-sub">{mib(S.memUsed)} MiB / {mib(S.memTotal)} MiB</span>
             <span className="v">{S.memPercent}<small>%</small></span>
           </div>
@@ -1105,10 +1145,10 @@ function Monitor({h,onInfo,pane,setPane,onAISettings}){
             {memSeg.map(([k,w,c])=><i key={k} style={{width:`${w}%`,background:c}}/>)}
           </div>
           <div className="mlegend">
-            <div className="li"><i style={{background:'var(--cu)'}}/>已用<b>{mib(S.memUsed)} MiB</b></div>
-            <div className="li"><i style={{background:'#6E8CA6'}}/>缓存<b>{mib(S.memCache)} MiB</b></div>
-            <div className="li"><i style={{background:'#8B9099'}}/>缓冲<b>{mib(S.memBuffers)} MiB</b></div>
-            <div className="li"><i style={{background:'var(--line-2)'}}/>空闲<b>{mib(Math.max(0,S.memAvailable))} MiB</b></div>
+            <div className="li"><i style={{background:'var(--cu)'}}/>{t('已用')}<b>{mib(S.memUsed)} MiB</b></div>
+            <div className="li"><i style={{background:'#6E8CA6'}}/>{t('缓存')}<b>{mib(S.memCache)} MiB</b></div>
+            <div className="li"><i style={{background:'#8B9099'}}/>{t('缓冲')}<b>{mib(S.memBuffers)} MiB</b></div>
+            <div className="li"><i style={{background:'var(--line-2)'}}/>{t('空闲')}<b>{mib(Math.max(0,S.memAvailable))} MiB</b></div>
           </div>
           {openMem&&<div className="msec">
             <div className="mdiv"/>
@@ -1131,19 +1171,19 @@ function Monitor({h,onInfo,pane,setPane,onAISettings}){
             </div>
           </div>}
           <button className={'more'+(openMem?' open':'')} onClick={()=>setOpenMem(v=>!v)}>
-            {openMem?'收起详情':'展开详情'} <Ic n="ChevronDown" size={11} sw={2}/>
+            {t(openMem?'收起详情':'展开详情')} <Ic n="ChevronDown" size={11} sw={2}/>
           </button>
         </div>
 
         <div className="mduo">
           <div className="md">
-            <div className="mt">网络下行<span className="sp"/><Ic n="ChevronRight" size={11} sw={2}/></div>
+            <div className="mt">{t('网络下行')}<span className="sp"/><Ic n="ChevronRight" size={11} sw={2}/></div>
             <div className="mv"><b>{rates.rx<1024?rates.rx.toFixed(1):(rates.rx/1024).toFixed(1)}</b><small>{rates.rx<1024?'KB/s':'MB/s'}</small></div>
-            <div className="mu">上行 {rates.tx<1024?rates.tx.toFixed(1):(rates.tx/1024).toFixed(1)} {rates.tx<1024?'KB/s':'MB/s'}</div>
+            <div className="mu">{t('上行')} {rates.tx<1024?rates.tx.toFixed(1):(rates.tx/1024).toFixed(1)} {rates.tx<1024?'KB/s':'MB/s'}</div>
             <div className="mm"><MSPark data={net} h={30}/></div>
           </div>
           <div className="md">
-            <div className="mt">磁盘使用<span className="sp"/><Ic n="ChevronRight" size={11} sw={2}/></div>
+            <div className="mt">{t('磁盘使用')}<span className="sp"/><Ic n="ChevronRight" size={11} sw={2}/></div>
             <div className="mv"><b>{S.diskPercent}</b><small>%</small></div>
             <div className="mu">{S.diskUsed} / {S.diskTotal} GiB</div>
             <div className="mm"><MSPark data={disk} h={30} color="var(--info)"/></div>
@@ -1152,13 +1192,13 @@ function Monitor({h,onInfo,pane,setPane,onAISettings}){
         <div style={{height:8}}/>
       </>}
 
-      {tab==='进程'&&<>
+      {tab==='process'&&<>
         <div className="mchips">
-          <span className="mchip on">全部 <b>119</b></span>
-          <span className="mchip"><i style={{background:'var(--ok)'}}/>运行 <b>0</b></span>
-          <span className="mchip"><i style={{background:'var(--fg-4)'}}/>休眠 <b>119</b></span>
-          <span className="mchip"><i style={{background:'var(--err)'}}/>僵尸 <b>0</b></span>
-          <span className="mchip"><i style={{background:'var(--cu)'}}/>我的 <b>112</b></span>
+          <span className="mchip on">{t('全部')} <b>119</b></span>
+          <span className="mchip"><i style={{background:'var(--ok)'}}/>{t('运行')} <b>0</b></span>
+          <span className="mchip"><i style={{background:'var(--fg-4)'}}/>{t('休眠')} <b>119</b></span>
+          <span className="mchip"><i style={{background:'var(--err)'}}/>{t('僵尸')} <b>0</b></span>
+          <span className="mchip"><i style={{background:'var(--cu)'}}/>{t('我的')} <b>112</b></span>
         </div>
 
         <div className="mtools">
@@ -1171,9 +1211,9 @@ function Monitor({h,onInfo,pane,setPane,onAISettings}){
 
         <div className="mcard pad">
           <div className="pthead">
-            <span className="l">进程</span>
+            <span className="l">{t('进程')}</span>
             <span className="c">CPU<Ic n="ChevronUp" size={9} sw={2.6}/></span>
-            <span className="m">内存</span>
+            <span className="m">{t('内存')}</span>
             <span className="x"/>
           </div>
           {PROCS.map(([n,pid,u,c,m])=>(
@@ -1187,30 +1227,30 @@ function Monitor({h,onInfo,pane,setPane,onAISettings}){
               <div className="pd"><Ic n={['Ellipsis','MoreHorizontal']} size={13} sw={2.2}/></div>
             </div>
           ))}
-          <div className="pfoot">显示 119 / 119 · 按住 Ctrl 多选</div>
+          <div className="pfoot">{t('显示')} 119 / 119 · {t('按住 Ctrl 多选')}</div>
         </div>
         <div style={{height:8}}/>
       </>}
 
-      {tab==='网络'&&<>
+      {tab==='network'&&<>
         <div className="mcard pad">
           <div className="mc-h">
-            <span className="k">实时流量</span>
-            <button className="msel">全部接口<Ic n="ChevronDown" size={10} sw={2.2}/></button>
+            <span className="k">{t('实时流量')}</span>
+            <button className="msel">{t('全部接口')}<Ic n="ChevronDown" size={10} sw={2.2}/></button>
           </div>
           <div className="nnums">
-            <div className="ncol"><div className="l">接收</div>
+            <div className="ncol"><div className="l">{t('接收')}</div>
               <div className="v"><i>↓</i><b>{rates.rx.toFixed(1)}</b><small>KB/s</small></div></div>
-            <div className="ncol"><div className="l">发送</div>
+            <div className="ncol"><div className="l">{t('发送')}</div>
               <div className="v"><i>↑</i><b>{rates.tx.toFixed(1)}</b><small>KB/s</small></div></div>
-            <div className="npeak"><div>累计 ↓ {S.netRx} GiB</div><div>累计 ↑ {S.netTx} GiB</div></div>
+            <div className="npeak"><div>{t('累计')} ↓ {S.netRx} GiB</div><div>{t('累计')} ↑ {S.netTx} GiB</div></div>
           </div>
           <div className="mspark" style={{height:46}}><MSPark data={net} area uid="gsp-net2" dot/></div>
           <div className="nsub">开机以来 ↓ {S.netRx} GiB ↑ {S.netTx} GiB · 连接 {S.uptime}</div>
         </div>
 
         <div className="mcard pad">
-          <div className="mc-h"><span className="k">接口</span><span className="mc-sub">2 个</span></div>
+          <div className="mc-h"><span className="k">{t('接口')}</span><span className="mc-sub">2 {t('个')}</span></div>
           <div style={{paddingTop:2}}>
             <div className="ipn">
               <span className="idot" style={{background:'var(--ok)'}}/>
@@ -1226,12 +1266,12 @@ function Monitor({h,onInfo,pane,setPane,onAISettings}){
         </div>
 
         <div className="mcard pad">
-          <div className="mc-h"><span className="k">监听端口</span></div>
+          <div className="mc-h"><span className="k">{t('监听端口')}</span></div>
           <div style={{paddingTop:8}}>
             <div className="pthead">
-              <span className="l" style={{flex:'none',width:52}}>端口</span>
-              <span style={{flex:1}}>进程</span>
-              <span className="m" style={{width:52}}>连接</span>
+              <span className="l" style={{flex:'none',width:52}}>{t('端口')}</span>
+              <span style={{flex:1}}>{t('进程')}</span>
+              <span className="m" style={{width:52}}>{t('连接')}</span>
               <span className="x"/>
             </div>
             {PORTS.map(([p,n,c])=>(
@@ -1771,13 +1811,14 @@ function SftpRow({f,i,sel,onSel,onOpen}){
       </span>
       <span className="mt">{f[2]}</span>
       <span className="sz">{isDir?'—':f[3]}</span>
-      <span className="kd">{isDir?'文件夹':f[4]}</span>
+      <span className="kd">{f[4]}</span>
     </div>
   );
 }
 
 function Sftp(){
   const t=useT();
+  const lang=useLang();
   const [selL,setSelL]=useState(null);
   const [selR,setSelR]=useState(null);
   const [localPath,setLocalPath]=useState('');
@@ -1874,8 +1915,8 @@ function Sftp(){
   };
   const fmtTime=(sec)=>{
     if(!sec) return '—';
-    const d=new Date(sec*1000); const p=n=>String(n).padStart(2,'0');
-    return `${d.getMonth()+1}月${d.getDate()}日 ${p(d.getHours())}:${p(d.getMinutes())}`;
+    const d=new Date(sec*1000);
+    return d.toLocaleString(lang==='en'?'en-US':'zh-CN',{month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'});
   };
   const fmtSize=(n)=>{
     if(!n) return n===0?'0 B':'—';
@@ -1885,9 +1926,9 @@ function Sftp(){
     return `${(n/1024/1024/1024).toFixed(2)} GB`;
   };
   const kindLabel=(f)=>{
-    if(f.kind==='dir') return '文件夹';
+    if(f.kind==='dir') return t('文件夹');
     const m=(f.name||'').match(/\.([a-z0-9]+)$/i);
-    return m?`${m[1].toUpperCase()} 文件`:'文件';
+    return m?`${m[1].toUpperCase()} ${t('文件')}`:t('文件');
   };
   const L=localRows.map(f=>[f.name,f.kind,fmtTime(f.modified),fmtSize(f.size),kindLabel(f),f]);
   const visible=rows.filter(f=>!q||f.name.toLowerCase().includes(q.toLowerCase()));
@@ -1895,9 +1936,9 @@ function Sftp(){
   const row=(f,i,sel,onSel,onOpen)=>(<SftpRow key={f[5]?f[5].path:f[0]} f={f} i={i} sel={sel} onSel={onSel} onOpen={onOpen}/>);
   const Bars=({parts,onUp,onRefresh,onPath})=>(
     <div className="fm-pathrow">
-      <button className="fm-ico" title="后退"><Ic n="ChevronLeft" size={13} sw={2}/></button>
-      <button className="fm-ico" title="前进"><Ic n="ChevronRight" size={13} sw={2}/></button>
-      <button className="fm-ico" style={{marginRight:2}} title="上一级" onClick={onUp} disabled={!onUp}><Ic n="ArrowUp" size={12.5} sw={2}/></button>
+      <button className="fm-ico" title={t('后退')}><Ic n="ChevronLeft" size={13} sw={2}/></button>
+      <button className="fm-ico" title={t('前进')}><Ic n="ChevronRight" size={13} sw={2}/></button>
+      <button className="fm-ico" style={{marginRight:2}} title={t('上一级')} onClick={onUp} disabled={!onUp}><Ic n="ArrowUp" size={12.5} sw={2}/></button>
       <div className="fm-path">
         {parts.map((p,i)=>(
           <React.Fragment key={p+i}>
@@ -1906,8 +1947,8 @@ function Sftp(){
           </React.Fragment>
         ))}
       </div>
-      <button className="fm-ico" title="编辑路径"><Ic n="Pencil" size={12} sw={1.8}/></button>
-      <button className="fm-ico" title="刷新" onClick={onRefresh} disabled={!onRefresh}><Ic n="RefreshCw" size={12} sw={2}/></button>
+      <button className="fm-ico" title={t('编辑路径')}><Ic n="Pencil" size={12} sw={1.8}/></button>
+      <button className="fm-ico" title={t('刷新')} onClick={onRefresh} disabled={!onRefresh}><Ic n="RefreshCw" size={12} sw={2}/></button>
     </div>
   );
   const Tools=({items,onAct})=>(
@@ -1934,7 +1975,7 @@ function Sftp(){
       if(next.kind==='upload') await sftpUpload(hostId,next.localPath,next.remoteDir,next.id);
       else await sftpDownload(hostId,next.remotePath,next.localPath,next.id);
       updateQueue(items=>items.map(item=>item.id===next.id?{...item,state:'done',transferred:item.total||item.transferred}:item));
-      setMsg(next.kind==='upload'?`已上传 ${next.name}`:`已下载 ${next.name}`);
+      setMsg(next.kind==='upload'?`${t('已上传')} ${next.name}`:`${t('已下载')} ${next.name}`);
       if(next.kind==='upload') await load(next.remoteDir);
       else await loadLocal(localPath);
     }catch(e){
@@ -1958,7 +1999,7 @@ function Sftp(){
     if(!hostId||!target||target.kind==='dir') return;
     const safe=String(target.name).replace(/[\\/:*?"<>|]/g,'_').replace(/^\.+$/,'_');
     const targetPath=joinLocal(localPath,safe);
-    if(await localExists(targetPath) && !confirm(`本地已存在 ${target.name}，覆盖？`)) return;
+    if(await localExists(targetPath) && !confirm(`${t('本地已存在')} ${target.name}，${t('覆盖？')}`)) return;
     const id=`down-${Date.now()}-${Math.random().toString(36).slice(2,7)}`;
     updateQueue(items=>[...items,{id,kind:'download',name:target.name,remotePath:target.path,localPath:targetPath,state:'queued',transferred:0,total:target.size}]);
     setTimeout(pump,30);
@@ -1987,11 +2028,11 @@ function Sftp(){
   };
   const remove=async()=>{
     if(!hostId||!selR) return;
-    if(!confirm(`确定删除 ${selR.name}？`)) return;
+    if(!confirm(`${t('确定删除')} ${selR.name}？`)) return;
     try{
       setBusy(true); setErr('');
       await sftpRemove(hostId,selR.path);
-      setMsg(`已删除 ${selR.name}`);
+      setMsg(`${t('已删除')} ${selR.name}`);
       await load(path);
     }catch(e){ setErr(String(e&&e.message?e.message:e)); }
     finally{ setBusy(false); }
@@ -2009,43 +2050,43 @@ function Sftp(){
     finally{ setBusy(false); }
   };
   const pathParts=['/',...(path.split('/').filter(Boolean))];
-  const remoteTools=[['下载',!selR||selR.kind==='dir'],['重命名',!selR],['删除',!selR],'|',['取消选择',!selR]];
+  const remoteTools=[[t('下载'),!selR||selR.kind==='dir'],[t('重命名'),!selR],[t('删除'),!selR],'|',[t('取消选择'),!selR]];
   return (
     <div className="fm-page">
       <div className="fm-hd">
-        <div className="t">文件管理</div>
-        <div className="s">支持点击勾选、右键菜单与拖拽传输</div>
+        <div className="t">{t('文件管理')}</div>
+        <div className="s">{t('支持点击勾选、右键菜单与拖拽传输')}</div>
         <div className="sp"/>
       </div>
       <div className="fm">
         <div className="fm-card">
           <div className="fm-top">
-            <div className="fm-name"><span className="ic"><Ic n="Monitor" size={14} sw={1.9}/></span>本机</div>
+            <div className="fm-name"><span className="ic"><Ic n="Monitor" size={14} sw={1.9}/></span>{t('本机')}</div>
             <div className="sp"/>
-            <button className="fm-ico" title="新建文件夹"><Ic n="Plus" size={13} sw={2}/></button>
-            <button className="fm-ico" title="更多"><Ic n={['Ellipsis','MoreHorizontal']} size={14} sw={2}/></button>
-            <div className="fm-search"><Ic n="Search" size={11} sw={2}/><input placeholder="搜索"/></div>
+            <button className="fm-ico" title={t('新建文件夹')}><Ic n="Plus" size={13} sw={2}/></button>
+            <button className="fm-ico" title={t('更多')}><Ic n={['Ellipsis','MoreHorizontal']} size={14} sw={2}/></button>
+            <div className="fm-search"><Ic n="Search" size={11} sw={2}/><input placeholder={t('搜索')}/></div>
           </div>
           <Bars parts={localParts} onUp={localParentPath} onRefresh={()=>loadLocal(localPath)}
             onPath={i=>loadLocal(localAt(i))}/>
-          <Tools items={[['上传',!hostId||!selL||selL.kind==='dir'],['重命名',true],'|',['删除',true],['取消选择',!selL]]}
-            onAct={k=>{ if(k==='上传') upload(); else if(k==='取消选择') setSelL(null); }}/>
+          <Tools items={[[t('上传'),!hostId||!selL||selL.kind==='dir'],[t('重命名'),true],'|',[t('删除'),true],[t('取消选择'),!selL]]}
+            onAct={k=>{ if(k===t('上传')) upload(); else if(k===t('取消选择')) setSelL(null); }}/>
           <div className="fm-thead">
-            <span>名称</span><span>修改时间</span><span className="r">大小</span><span>种类</span>
+            <span>{t('名称')}</span><span>{t('修改时间')}</span><span className="r">{t('大小')}</span><span>{t('种类')}</span>
           </div>
           <div className="fm-rows" style={{paddingRight:9}}>
-            {localLoading&&<div className="fm-empty">正在读取本地目录…</div>}
+            {localLoading&&<div className="fm-empty">{t('正在读取本地目录…')}</div>}
             {!localLoading&&localErr&&<div className="fm-empty err">{localErr}</div>}
-            {!localLoading&&!localErr&&L.length===0&&<div className="fm-empty">此目录为空</div>}
+            {!localLoading&&!localErr&&L.length===0&&<div className="fm-empty">{t('此目录为空')}</div>}
             {!localLoading&&!localErr&&L.map((f,i)=><SftpRow key={f[5].path} f={f} i={i} sel={selL===f[5]} onSel={setSelL}
               onOpen={entry=>entry.kind==='dir'?loadLocal(entry.path):enqueueUpload(entry.path)}/>)}
           </div>
-          <div className="fm-foot">本地 {L.length} 项</div>
+          <div className="fm-foot">{t('本地')} {L.length} {t('项')}</div>
         </div>
 
         <div className="fm-mid">
-          <button title="传到远程" onClick={upload}><Ic n="ChevronRight" size={12} sw={2.2}/></button>
-          <button title="传到本机" onClick={()=>download()}><Ic n="ChevronLeft" size={12} sw={2.2}/></button>
+          <button title={t('传到远程')} onClick={upload}><Ic n="ChevronRight" size={12} sw={2.2}/></button>
+          <button title={t('传到本机')} onClick={()=>download()}><Ic n="ChevronLeft" size={12} sw={2.2}/></button>
         </div>
 
         <div className="fm-card">
@@ -2066,16 +2107,16 @@ function Sftp(){
             <div className="sp"/>
             <button className="fm-btn" onClick={()=>load(path)}>{t('刷新')}</button>
             <button className="fm-btn primary" onClick={upload} disabled={busy}><Ic n="Upload" size={12} sw={2}/>{t('上传')}</button>
-            <button className="fm-ico" title="新建文件夹" onClick={()=>openName('mkdir')} disabled={!hostId||busy}><Ic n="Plus" size={13} sw={2}/></button>
-            <button className="fm-ico" title="更多"><Ic n={['Ellipsis','MoreHorizontal']} size={14} sw={2}/></button>
-            <div className="fm-search" style={{width:74}}><Ic n="Search" size={11} sw={2}/><input placeholder="搜索" value={q} onChange={e=>setQ(e.target.value)}/></div>
+            <button className="fm-ico" title={t('新建文件夹')} onClick={()=>openName('mkdir')} disabled={!hostId||busy}><Ic n="Plus" size={13} sw={2}/></button>
+            <button className="fm-ico" title={t('更多')}><Ic n={['Ellipsis','MoreHorizontal']} size={14} sw={2}/></button>
+            <div className="fm-search" style={{width:74}}><Ic n="Search" size={11} sw={2}/><input placeholder={t('搜索')} value={q} onChange={e=>setQ(e.target.value)}/></div>
           </div>
           <Bars parts={pathParts} onUp={()=>load(parent())} onRefresh={()=>load(path)}
             onPath={i=>load(i===0?'/':'/'+pathParts.slice(1,i+1).join('/'))}/>
           <Tools items={remoteTools}
-            onAct={k=>{ if(k==='下载') download(); else if(k==='重命名') openName('rename'); else if(k==='删除') remove(); else if(k==='取消选择') setSelR(null); }}/>
+            onAct={k=>{ if(k===t('下载')) download(); else if(k===t('重命名')) openName('rename'); else if(k===t('删除')) remove(); else if(k===t('取消选择')) setSelR(null); }}/>
           <div className="fm-thead">
-            <span>名称</span><span>修改时间</span><span className="r">大小</span><span>种类</span>
+            <span>{t('名称')}</span><span>{t('修改时间')}</span><span className="r">{t('大小')}</span><span>{t('种类')}</span>
           </div>
           <div className="fm-rows" style={{paddingRight:9}}>
             {loading&&<div className="fm-empty">{t('正在读取远端目录…')}</div>}
@@ -2084,26 +2125,26 @@ function Sftp(){
             {!loading&&!err&&R.map((f,i)=>row(f,i,selR===f[5],setSelR,entry=>entry.kind==='dir'?load(entry.path):download(entry)))}
           </div>
           <div className="fm-foot">
-            {err?t('连接失败'):`${R.length} 项 · ${R.filter(f=>f[1]==='dir').length} 个目录`}
+            {err?t('连接失败'):`${R.length} ${t('项')} · ${R.filter(f=>f[1]==='dir').length} ${t('个目录')}`}
             {msg&&<span className="fm-msg">{msg}</span>}
           </div>
         </div>
       </div>
       {queue.length>0&&<div className="fm-queue">
-        <div className="fm-qhead">传输队列
+        <div className="fm-qhead">{t('传输队列')}
           <span>{queue.filter(item=>item.state==='done').length}/{queue.length}</span>
-          <button className="fm-qclear" onClick={()=>{ const next=queueRef.current.filter(item=>item.state==='running'||item.state==='queued'); queueRef.current=next; setQueue(next); }}>清除已完成</button>
+          <button className="fm-qclear" onClick={()=>{ const next=queueRef.current.filter(item=>item.state==='running'||item.state==='queued'); queueRef.current=next; setQueue(next); }}>{t('清除已完成')}</button>
         </div>
         {queue.slice(-4).map(item=>{
           const pct=item.total?Math.min(100,Math.round(item.transferred/item.total*100)):(item.state==='done'?100:0);
-          const label=item.state==='queued'?'等待中':item.state==='running'?'传输中':item.state==='done'?'已完成':item.state==='canceled'?'已取消':'失败';
+          const label=item.state==='queued'?t('等待中'):item.state==='running'?t('传输中'):item.state==='done'?t('已完成'):item.state==='canceled'?t('已取消'):t('失败');
           return <div className="fm-qrow" key={item.id}>
             <span className={'qi '+(item.kind==='upload'?'up':'down')}>{item.kind==='upload'?'↑':'↓'}</span>
             <span className="qn" title={item.name}>{item.name}</span>
             <span className={'qs '+item.state}>{label}</span>
             <span className="qbar"><i style={{width:pct+'%'}}/></span>
             <span className="qp">{item.state==='running'?pct+'%':''}</span>
-            <button className="fm-qx" onClick={()=>cancelTransfer(item.id)} disabled={item.state==='done'||item.state==='canceled'||item.state==='error'}>取消</button>
+            <button className="fm-qx" onClick={()=>cancelTransfer(item.id)} disabled={item.state==='done'||item.state==='canceled'||item.state==='error'}>{t('取消')}</button>
           </div>;
         })}
       </div>}
@@ -3181,7 +3222,7 @@ function NewHostModal({onClose,onSaved,host}){
     if(!v){setGroupNew(false);return;}
     setGroup(v);setGroupOpen(false);setGroupNew(false);setNewGroup('');
   };
-  const jumpOptions=ALL.filter(h=>h.id!==host?.id&&!byId(h.id)?.jumpHostId);
+  const jumpOptions=ALL.filter(h=>h.id!==host?.id);
   const browse=async()=>{
     try{const path=await pickKeyFile();if(path)setKeyPath(path);}
     catch(e){setErr(String(e&&e.message||e));}
@@ -3417,8 +3458,10 @@ function ConnectModal({host,trusted,onTrust,onClose,onConnected,seed}){
   const [adv,setAdv]=useState(false);
   const [port,setPort]=useState(host.port||22);
   const [jump,setJump]=useState(host.jumpHostId||'none');
-  const jumpOptions=ALL.filter(h=>h.id!==host.id&&!byId(h.id)?.jumpHostId);
-  const jumpName=jump==='none'?'':(byId(jump)?.name||jump);
+  const jumpOptions=ALL.filter(h=>h.id!==host.id&&!jumpChain(h).includes(host.name));
+  const jumpParent=byId(jump);
+  const jumpNames=jump==='none'?[]:[...jumpChain(jumpParent),jumpParent?.name].filter(Boolean);
+  const jumpName=jumpNames.length?jumpNames.join(' → '):'';
   const [line,setLine]=useState(0);
   const [password,setPassword]=useState('');
   const [passphrase,setPassphrase]=useState('');
@@ -3733,6 +3776,7 @@ function Drawer({host,onClose}){
 }
 
 function Ports(){
+  const t=useT();
   const [rules,setRules]=useState([]);
   const [active,setActive]=useState([]);
   const [busy,setBusy]=useState('');
@@ -3759,28 +3803,28 @@ function Ports(){
   const live=rules.filter(r=>active.includes(r.id)).length;
   const start=async r=>{
     setBusy(r.id); setMsg(''); setErr('');
-    try{await startForward(r.id);setActive(v=>Array.from(new Set([...v,r.id])));setMsg(`已启动 ${r.localHost}:${r.localPort}`);}
+    try{await startForward(r.id);setActive(v=>Array.from(new Set([...v,r.id])));setMsg(`${t('已启动')} ${r.localHost}:${r.localPort}`);}
     catch(e){setErr(String(e&&e.message||e));}
     finally{setBusy('');}
   };
   const stop=async r=>{
     setBusy(r.id); setMsg(''); setErr('');
-    try{await stopForward(r.id);setActive(v=>v.filter(x=>x!==r.id));setMsg(`已停止 ${r.localHost}:${r.localPort}`);}
+    try{await stopForward(r.id);setActive(v=>v.filter(x=>x!==r.id));setMsg(`${t('已停止')} ${r.localHost}:${r.localPort}`);}
     catch(e){setErr(String(e&&e.message||e));}
     finally{setBusy('');}
   };
   const remove=async r=>{
-    if(!window.confirm(`删除规则 ${r.localHost}:${r.localPort}？`))return;
+    if(!window.confirm(`${t('删除规则')} ${r.localHost}:${r.localPort}？`))return;
     try{await deleteForwardRule(r.id);setRules(v=>v.filter(x=>x.id!==r.id));setActive(v=>v.filter(x=>x!==r.id));}
     catch(e){setErr(String(e&&e.message||e));}
   };
   const create=async()=>{
     setErr('');
     const lp=Number(form.localPort),rp=Number(form.remotePort);
-    if(!Number.isInteger(lp)||lp<1||lp>65535){setErr('本地端口必须在 1-65535 之间');return;}
-    if(form.kind!=='dynamic'&&(!Number.isInteger(rp)||rp<1||rp>65535)){setErr('远端端口必须在 1-65535 之间');return;}
-    if(!form.hostId){setErr('请选择经由主机');return;}
-    if(form.kind!=='dynamic'&&!form.remoteHost.trim()){setErr('远端地址不能为空');return;}
+    if(!Number.isInteger(lp)||lp<1||lp>65535){setErr(t('本地端口必须在 1-65535 之间'));return;}
+    if(form.kind!=='dynamic'&&(!Number.isInteger(rp)||rp<1||rp>65535)){setErr(t('远端端口必须在 1-65535 之间'));return;}
+    if(!form.hostId){setErr(t('请选择经由主机'));return;}
+    if(form.kind!=='dynamic'&&!form.remoteHost.trim()){setErr(t('远端地址不能为空'));return;}
     setBusy('create');
     try{
       const r=await createForwardRule({kind:form.kind,localHost:form.kind==='remote'?form.localHost.trim():'127.0.0.1',localPort:lp,remoteHost:form.kind==='dynamic'?'socks5':form.remoteHost.trim(),remotePort:form.kind==='dynamic'?0:rp,hostId:form.hostId});
@@ -3791,61 +3835,61 @@ function Ports(){
   return (
     <div className="page">
       <div className="page-h">
-        <div className="page-t">端口转发</div>
-        <div className="page-sub">{live} 条生效 · 随会话建立与回收</div>
+        <div className="page-t">{t('端口转发')}</div>
+        <div className="page-sub">{live} {t('条生效 · 随会话建立与回收')}</div>
         <div className="sp"/>
-        <button className="btn primary" onClick={()=>{setErr('');setOpen(true);}}>{I.plus} 新建规则</button>
+        <button className="btn primary" onClick={()=>{setErr('');setOpen(true);}}>{I.plus} {t('新建规则')}</button>
       </div>
       {err&&<div style={{marginBottom:12,fontSize:12.5,color:'var(--err)'}}>{err}</div>}
       {msg&&!err&&<div style={{marginBottom:12,fontSize:12.5,color:'var(--ok)'}}>{msg}</div>}
       <div className="card">
         <div className="prow ph">
-          <span>类型</span><span>本地地址</span><span>远端地址</span><span>经由主机</span><span>状态</span>
+          <span>{t('类型')}</span><span>{t('本地地址')}</span><span>{t('远端地址')}</span><span>{t('经由主机')}</span><span>{t('状态')}</span>
         </div>
         {rules.map(r=>{
           const on=active.includes(r.id);
           return (
             <div key={r.id} className="prow">
-              <span><span className="tag cu">{r.kind==='remote'?'远端':r.kind==='dynamic'?'动态':'本地'}</span></span>
+              <span><span className="tag cu">{r.kind==='remote'?t('远端'):r.kind==='dynamic'?t('动态'):t('本地')}</span></span>
               <span className="mono">{r.localHost}:{r.localPort}</span>
               <span className="mono">{r.remoteHost}:{r.remotePort}</span>
               <span style={{display:'flex',alignItems:'center',gap:8,fontSize:13.5,color:'var(--fg-2)'}}>
                 <span className={'dot '+(on?'live':'idle')}/>{r.hostName}
               </span>
               <span style={{display:'flex',alignItems:'center',gap:10}}>
-                <button disabled={busy===r.id} onClick={()=>on?stop(r):start(r)} title={on?'停止隧道':'启动隧道'}
+                <button disabled={busy===r.id} onClick={()=>on?stop(r):start(r)} title={on?t('停止隧道'):t('启动隧道')}
                   style={{display:'inline-flex',alignItems:'center',gap:6,fontSize:12.5,color:on?'var(--ok)':'var(--fg-4)',transition:'color .12s'}}>
-                  <span className={'dot '+(on?'live':'idle')}/>{on?'生效中':'已停止'}
+                  <span className={'dot '+(on?'live':'idle')}/>{on?t('生效中'):t('已停止')}
                 </button>
-                <button title="删除规则" onClick={()=>remove(r)} style={{color:'var(--fg-4)'}}>
+                <button title={t('删除规则')} onClick={()=>remove(r)} style={{color:'var(--fg-4)'}}>
                   <Ic n="Trash" size={14} sw={1.8}/>
                 </button>
               </span>
             </div>
           );
         })}
-        {!rules.length&&<div style={{padding:'34px 20px',textAlign:'center',fontSize:13,color:'var(--fg-4)'}}>还没有端口转发规则</div>}
+        {!rules.length&&<div style={{padding:'34px 20px',textAlign:'center',fontSize:13,color:'var(--fg-4)'}}>{t('还没有端口转发规则')}</div>}
       </div>
       <div style={{fontSize:13,color:'var(--fg-4)',marginTop:20,lineHeight:1.9}}>
-        本地转发只监听 127.0.0.1；隧道随应用退出回收，规则自动保存。
+        {t('本地转发只监听 127.0.0.1；隧道随应用退出回收，规则自动保存。')}
       </div>
-      {open&&<Modal title="新建端口转发" onClose={()=>setOpen(false)} width={540}
-        footer={<><button className="btn" onClick={()=>setOpen(false)}>取消</button>
-          <button className="btn primary" disabled={busy==='create'} onClick={create}>创建规则</button></>}>
+      {open&&<Modal title={t('新建端口转发')} onClose={()=>setOpen(false)} width={540}
+        footer={<><button className="btn" onClick={()=>setOpen(false)}>{t('取消')}</button>
+          <button className="btn primary" disabled={busy==='create'} onClick={create}>{t('创建规则')}</button></>}>
         <div className="nh-card" style={{margin:0}}>
-          <div className="nh-row"><span className="lbl">类型</span><div className="nh-in"><Seg2 items={['本地','远端','动态']} def={['local','remote','dynamic'].indexOf(form.kind)} onChange={i=>setForm(f=>({...f,kind:['local','remote','dynamic'][i]}))}/></div></div>
-          {form.kind==='remote'&&<div className="nh-row"><span className="lbl">目标地址</span><div className="nh-in"><input value={form.localHost} onChange={e=>setForm(f=>({...f,localHost:e.target.value}))} placeholder="127.0.0.1"/></div></div>}
-          <div className="nh-row"><span className="lbl">{form.kind==='dynamic'?'SOCKS 端口':form.kind==='remote'?'目标端口':'本地端口'}</span><div className="nh-in"><input value={form.localPort} onChange={e=>setForm(f=>({...f,localPort:e.target.value}))} placeholder="8080"/></div></div>
-          {form.kind!=='dynamic'&&<div className="nh-row"><span className="lbl">{form.kind==='remote'?'远端绑定':'远端地址'}</span><div className="nh-in"><input value={form.remoteHost} onChange={e=>setForm(f=>({...f,remoteHost:e.target.value}))} placeholder="localhost"/></div></div>}
-          {form.kind!=='dynamic'&&<div className="nh-row"><span className="lbl">远端端口</span><div className="nh-in"><input value={form.remotePort} onChange={e=>setForm(f=>({...f,remotePort:e.target.value}))} placeholder="80"/></div></div>}
-          <div className="nh-row"><span className="lbl">经由主机</span><div className="nh-in">
+          <div className="nh-row"><span className="lbl">{t('类型')}</span><div className="nh-in"><Seg2 items={[t('本地'),t('远端'),t('动态')]} def={['local','remote','dynamic'].indexOf(form.kind)} onChange={i=>setForm(f=>({...f,kind:['local','remote','dynamic'][i]}))}/></div></div>
+          {form.kind==='remote'&&<div className="nh-row"><span className="lbl">{t('目标地址')}</span><div className="nh-in"><input value={form.localHost} onChange={e=>setForm(f=>({...f,localHost:e.target.value}))} placeholder="127.0.0.1"/></div></div>}
+          <div className="nh-row"><span className="lbl">{form.kind==='dynamic'?t('SOCKS 端口'):form.kind==='remote'?t('目标端口'):t('本地端口')}</span><div className="nh-in"><input value={form.localPort} onChange={e=>setForm(f=>({...f,localPort:e.target.value}))} placeholder="8080"/></div></div>
+          {form.kind!=='dynamic'&&<div className="nh-row"><span className="lbl">{form.kind==='remote'?t('远端绑定'):t('远端地址')}</span><div className="nh-in"><input value={form.remoteHost} onChange={e=>setForm(f=>({...f,remoteHost:e.target.value}))} placeholder="localhost"/></div></div>}
+          {form.kind!=='dynamic'&&<div className="nh-row"><span className="lbl">{t('远端端口')}</span><div className="nh-in"><input value={form.remotePort} onChange={e=>setForm(f=>({...f,remotePort:e.target.value}))} placeholder="80"/></div></div>}
+          <div className="nh-row"><span className="lbl">{t('经由主机')}</span><div className="nh-in">
             <select value={form.hostId} onChange={e=>setForm(f=>({...f,hostId:e.target.value}))} style={{width:'100%',background:'transparent',border:0,outline:0,color:'var(--fg)'}}>
               {ALL.map(h=><option key={h.id} value={h.id} style={{background:'var(--card)'}}>{h.name} · {h.user}@{h.ip}</option>)}
             </select>
           </div></div>
         </div>
         <div style={{fontSize:12.5,color:'var(--fg-4)',marginTop:10,lineHeight:1.7}}>
-          {form.kind==='local'?'本地监听 127.0.0.1，通过所选 SSH 主机访问远端地址。':form.kind==='remote'?'在远端监听指定端口，转发回本机目标地址。':'在本机提供 SOCKS5 代理，经所选 SSH 主机转发流量。'}暂不支持跳板机。
+          {form.kind==='local'?t('本地监听 127.0.0.1，通过所选 SSH 主机访问远端地址。'):form.kind==='remote'?t('在远端监听指定端口，转发回本机目标地址。'):t('在本机提供 SOCKS5 代理，经所选 SSH 主机转发流量。')}
         </div>
         {err&&<div className="nh-error">{err}</div>}
       </Modal>}

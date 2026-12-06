@@ -203,6 +203,222 @@ fn client_config() -> Arc<client::Config> {
     })
 }
 
+/// Resolve a jump chain from `target` upwards. The result is ordered from the
+/// nearest jump to the root jump.
+pub(crate) fn resolve_jump_hosts(
+    conn: &rusqlite::Connection,
+    target: &db::HostDto,
+    override_id: Option<&str>,
+) -> Result<Vec<db::HostDto>, String> {
+    let first = override_id
+        .map(str::trim)
+        .filter(|value| !value.is_empty() && *value != "0")
+        .map(str::to_string)
+        .unwrap_or_else(|| target.jump_host_id.clone());
+    let first = first.trim();
+    if first.is_empty() || first == "0" {
+        return Ok(Vec::new());
+    }
+
+    let mut jumps = Vec::new();
+    let mut seen = std::collections::HashSet::new();
+    seen.insert(target.id.clone());
+    let mut next = Some(
+        first
+            .parse::<i64>()
+            .map_err(|_| "无效的跳板机 id".to_string())?,
+    );
+    while let Some(jump_id) = next {
+        if jumps.len() >= 8 {
+            return Err("跳板机层级过深（最多 8 级）".into());
+        }
+        let key = jump_id.to_string();
+        if !seen.insert(key) {
+            return Err("跳板机链路存在循环".into());
+        }
+        let jump = db::get(conn, jump_id)?.ok_or_else(|| "跳板机不存在".to_string())?;
+        if jump.id == target.id {
+            return Err("跳板机不能是当前主机".into());
+        }
+        if jump.protocol != "ssh" {
+            return Err(format!("跳板机 {} 的协议不是 SSH", jump.name));
+        }
+        let next_id = jump
+            .jump_host_id
+            .trim()
+            .parse::<i64>()
+            .ok()
+            .filter(|value| *value > 0);
+        jumps.push(jump);
+        next = next_id;
+    }
+    Ok(jumps)
+}
+
+fn load_known(
+    conn: &rusqlite::Connection,
+    host: &db::HostDto,
+) -> Result<HashMap<String, String>, String> {
+    Ok(db::list_host_keys(conn, &host.ip, host.port)?
+        .into_iter()
+        .collect())
+}
+
+async fn authenticate_jump(
+    session: client::Handle<ClientHandler>,
+    jump: &db::HostDto,
+) -> Result<client::Handle<ClientHandler>, SshConnectResult> {
+    let method = jump.auth_method.as_str();
+    if !matches!(method, "password" | "key" | "agent") {
+        return Err(result(
+            "error",
+            None,
+            None,
+            Some(format!("跳板机 {} 的认证方式不支持", jump.name)),
+        ));
+    }
+    let password = if method == "password" {
+        match secrets::get(&jump.id).ok().flatten() {
+            Some(value) => Some(value),
+            None => {
+                return Err(result(
+                    "error",
+                    None,
+                    None,
+                    Some(format!("跳板机 {} 需要密码，请先保存密码", jump.name)),
+                ))
+            }
+        }
+    } else {
+        None
+    };
+    match authenticate_handle(session, jump, method, password, None).await {
+        Ok((session, true)) => Ok(session),
+        Ok((_, false)) => Err(result(
+            "auth_failed",
+            None,
+            None,
+            Some(format!("跳板机 {} 认证失败，请检查账号或凭据", jump.name)),
+        )),
+        Err(message) => Err(result(
+            "error",
+            None,
+            None,
+            Some(format!("跳板机 {} 认证失败：{message}", jump.name)),
+        )),
+    }
+}
+
+pub(crate) struct ChainSessions {
+    pub target: client::Handle<ClientHandler>,
+    pub jumps: Vec<client::Handle<ClientHandler>>,
+}
+
+/// Connect the jump chain from the root down to the target. Every intermediate
+/// SSH session stays alive in `ChainSessions` until the caller closes it.
+pub(crate) async fn connect_host_chain(
+    db_state: &DbState,
+    host: &db::HostDto,
+    jumps: &[db::HostDto],
+    method: &str,
+    password: Option<String>,
+    passphrase: Option<String>,
+    target_remote: Option<(String, u16)>,
+) -> Result<ChainSessions, SshConnectResult> {
+    let mut jump_sessions: Vec<client::Handle<ClientHandler>> = Vec::new();
+    let known_host = {
+        let conn = db_state
+            .db
+            .lock()
+            .map_err(|_| result("error", None, None, Some("数据库繁忙".into())))?;
+        load_known(&conn, host).map_err(|message| result("error", None, None, Some(message)))?
+    };
+
+    for (index, jump) in jumps.iter().rev().enumerate() {
+        let known = {
+            let conn = db_state
+                .db
+                .lock()
+                .map_err(|_| result("error", None, None, Some("数据库繁忙".into())))?;
+            load_known(&conn, jump).map_err(|message| result("error", None, None, Some(message)))?
+        };
+        let session = if index == 0 {
+            match connect_tcp(jump, known, "jump").await {
+                Ok(session) => session,
+                Err(failure) => return Err(failure),
+            }
+        } else {
+            let previous = jump_sessions.last().expect("previous jump");
+            let channel = previous
+                .channel_open_direct_tcpip(jump.ip.as_str(), jump.port as u32, "127.0.0.1", 0)
+                .await
+                .map_err(|error| {
+                    result(
+                        "error",
+                        None,
+                        None,
+                        Some(format!("跳板机建立转发通道失败：{error}")),
+                    )
+                })?;
+            let stream = channel.into_stream();
+            match connect_stream(jump, known, stream, "jump").await {
+                Ok(session) => session,
+                Err(failure) => return Err(failure),
+            }
+        };
+        jump_sessions.push(authenticate_jump(session, jump).await?);
+    }
+
+    let target = if let Some(previous) = jump_sessions.last() {
+        let channel = previous
+            .channel_open_direct_tcpip(host.ip.as_str(), host.port as u32, "127.0.0.1", 0)
+            .await
+            .map_err(|error| {
+                result(
+                    "error",
+                    None,
+                    None,
+                    Some(format!("跳板机建立目标转发通道失败：{error}")),
+                )
+            })?;
+        let stream = channel.into_stream();
+        let connected = match target_remote.clone() {
+            Some(target) => connect_stream_remote(host, known_host, stream, target).await,
+            None => connect_stream(host, known_host, stream, "target").await,
+        };
+        match connected {
+            Ok(session) => session,
+            Err(failure) => return Err(failure),
+        }
+    } else {
+        let connected = match target_remote.clone() {
+            Some(target) => connect_tcp_remote(host, known_host, target).await,
+            None => connect_tcp(host, known_host, "target").await,
+        };
+        match connected {
+            Ok(session) => session,
+            Err(failure) => return Err(failure),
+        }
+    };
+
+    let (target, authenticated) = authenticate_handle(target, host, method, password, passphrase)
+        .await
+        .map_err(|message| result("error", None, None, Some(message)))?;
+    if !authenticated {
+        let message = match method {
+            "key" => "私钥认证失败，请确认公钥已加入目标机 authorized_keys",
+            "agent" => "SSH Agent 中没有被目标机接受的私钥",
+            _ => "用户名或密码错误",
+        };
+        return Err(result("auth_failed", None, None, Some(message.into())));
+    }
+
+    Ok(ChainSessions {
+        target,
+        jumps: jump_sessions,
+    })
+}
+
 pub(crate) async fn connect_tcp(
     host: &db::HostDto,
     known: HashMap<String, String>,
@@ -280,7 +496,35 @@ async fn connect_stream<R>(
 where
     R: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin + Send + 'static,
 {
-    let (handler, observed) = handler_for(host, via, known.clone());
+    connect_stream_inner(host, known, stream, via, None).await
+}
+
+async fn connect_stream_remote<R>(
+    host: &db::HostDto,
+    known: HashMap<String, String>,
+    stream: R,
+    target: (String, u16),
+) -> Result<client::Handle<ClientHandler>, SshConnectResult>
+where
+    R: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin + Send + 'static,
+{
+    connect_stream_inner(host, known, stream, "remote", Some(target)).await
+}
+
+async fn connect_stream_inner<R>(
+    host: &db::HostDto,
+    known: HashMap<String, String>,
+    stream: R,
+    via: &str,
+    remote_target: Option<(String, u16)>,
+) -> Result<client::Handle<ClientHandler>, SshConnectResult>
+where
+    R: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin + Send + 'static,
+{
+    let (handler, observed) = match remote_target {
+        Some(target) => handler_for_remote(host, via, known.clone(), target),
+        None => handler_for(host, via, known.clone()),
+    };
     let config = client_config();
     match tokio::time::timeout(
         CONNECT_TIMEOUT,
@@ -427,42 +671,30 @@ pub(crate) async fn authenticate_handle(
     Ok((session, authenticated))
 }
 
-pub struct SftpConnection {
-    pub sftp: SftpSession,
-    _session: Arc<client::Handle<ClientHandler>>,
+pub(crate) struct CachedSftp {
+    pub target: Arc<client::Handle<ClientHandler>>,
+    _jumps: Vec<Arc<client::Handle<ClientHandler>>>,
 }
 
-static SFTP_HANDLES: OnceLock<tokio::sync::Mutex<HashMap<String, Arc<client::Handle<ClientHandler>>>>> = OnceLock::new();
+pub struct SftpConnection {
+    pub sftp: SftpSession,
+    _handles: Arc<CachedSftp>,
+}
 
-fn sftp_handles() -> &'static tokio::sync::Mutex<HashMap<String, Arc<client::Handle<ClientHandler>>>> {
+static SFTP_HANDLES: OnceLock<tokio::sync::Mutex<HashMap<String, Arc<CachedSftp>>>> =
+    OnceLock::new();
+
+fn sftp_handles() -> &'static tokio::sync::Mutex<HashMap<String, Arc<CachedSftp>>> {
     SFTP_HANDLES.get_or_init(|| tokio::sync::Mutex::new(HashMap::new()))
 }
 
 async fn connect_sftp_handle(
     db_state: &DbState,
     host: &db::HostDto,
-) -> Result<Arc<client::Handle<ClientHandler>>, String> {
-    let known = {
+) -> Result<Arc<CachedSftp>, String> {
+    let jumps = {
         let conn = db_state.db.lock().map_err(|_| "数据库繁忙".to_string())?;
-        db::list_host_keys(&conn, &host.ip, host.port)?
-            .into_iter()
-            .collect::<HashMap<_, _>>()
-    };
-
-    let session = match connect_tcp(host, known, "target").await {
-        Ok(session) => session,
-        Err(failure) => {
-            let message = failure
-                .message
-                .unwrap_or_else(|| "SFTP 连接失败".to_string());
-            return Err(match failure.host_key {
-                Some(key) => format!(
-                    "{message}。主机指纹：{} {}，请先在终端连接并信任该指纹",
-                    key.key_type, key.fingerprint
-                ),
-                None => message,
-            });
-        }
+        resolve_jump_hosts(&conn, host, None)?
     };
 
     let method = host.auth_method.clone();
@@ -477,13 +709,27 @@ async fn connect_sftp_handle(
         None
     };
 
-    let (session, authenticated) =
-        authenticate_handle(session, host, &method, password, None).await?;
-    if !authenticated {
-        return Err("SFTP 认证失败，请检查该主机的认证配置".into());
-    }
+    let chain =
+        match connect_host_chain(db_state, host, &jumps, &method, password, None, None).await {
+            Ok(chain) => chain,
+            Err(failure) => {
+                let message = failure
+                    .message
+                    .unwrap_or_else(|| "SFTP 连接失败".to_string());
+                return Err(match failure.host_key {
+                    Some(key) => format!(
+                        "{message}。主机指纹：{} {}，请先在终端连接并信任该指纹",
+                        key.key_type, key.fingerprint
+                    ),
+                    None => message,
+                });
+            }
+        };
 
-    Ok(Arc::new(session))
+    Ok(Arc::new(CachedSftp {
+        target: Arc::new(chain.target),
+        _jumps: chain.jumps.into_iter().map(Arc::new).collect(),
+    }))
 }
 
 pub async fn open_sftp_session(
@@ -498,27 +744,43 @@ pub async fn open_sftp_session(
         let conn = db_state.db.lock().map_err(|_| "数据库繁忙".to_string())?;
         db::get(&conn, numeric_id)?.ok_or_else(|| "主机不存在".to_string())?
     };
-    if !host.jump_host_id.trim().is_empty() && host.jump_host_id.trim() != "0" {
-        return Err("SFTP 暂不支持跳板机，请先使用直链主机".into());
-    }
+    let (host, chain_ids) = {
+        let conn = db_state.db.lock().map_err(|_| "数据库繁忙".to_string())?;
+        let jumps = resolve_jump_hosts(&conn, &host, None)?;
+        let chain_ids = jumps
+            .iter()
+            .map(|jump| jump.id.clone())
+            .collect::<Vec<_>>()
+            .join(">");
+        (host, chain_ids)
+    };
 
-    let key = format!("{}|{}|{}|{}", host.id, host.ip, host.port, host.auth_method);
+    let key = format!(
+        "{}|{}|{}|{}|{}",
+        host.id, host.ip, host.port, host.auth_method, chain_ids
+    );
     let cached = { sftp_handles().lock().await.get(&key).cloned() };
-    let mut handle = match cached {
-        Some(handle) => handle,
+    let mut handles = match cached {
+        Some(handles) => handles,
         None => {
-            let handle = connect_sftp_handle(db_state, &host).await?;
-            sftp_handles().lock().await.insert(key.clone(), handle.clone());
-            handle
+            let handles = connect_sftp_handle(db_state, &host).await?;
+            sftp_handles()
+                .lock()
+                .await
+                .insert(key.clone(), handles.clone());
+            handles
         }
     };
 
-    let mut channel = handle.channel_open_session().await;
+    let mut channel = handles.target.channel_open_session().await;
     if channel.is_err() {
         sftp_handles().lock().await.remove(&key);
-        handle = connect_sftp_handle(db_state, &host).await?;
-        sftp_handles().lock().await.insert(key.clone(), handle.clone());
-        channel = handle.channel_open_session().await;
+        handles = connect_sftp_handle(db_state, &host).await?;
+        sftp_handles()
+            .lock()
+            .await
+            .insert(key.clone(), handles.clone());
+        channel = handles.target.channel_open_session().await;
     }
     let channel = channel.map_err(|error| format!("打开 SFTP 会话失败：{error}"))?;
     channel
@@ -531,7 +793,7 @@ pub async fn open_sftp_session(
 
     Ok(SftpConnection {
         sftp,
-        _session: handle,
+        _handles: handles,
     })
 }
 
@@ -551,32 +813,10 @@ pub(crate) async fn exec_on_host(
         let conn = db_state.db.lock().map_err(|_| "数据库繁忙".to_string())?;
         db::get(&conn, numeric_id)?.ok_or_else(|| "主机不存在".to_string())?
     };
-    if !host.jump_host_id.trim().is_empty() && host.jump_host_id.trim() != "0" {
-        return Err("Docker 暂不支持跳板机，请先使用直链主机".into());
-    }
-    let known = {
+    let jumps = {
         let conn = db_state.db.lock().map_err(|_| "数据库繁忙".to_string())?;
-        db::list_host_keys(&conn, &host.ip, host.port)?
-            .into_iter()
-            .collect::<HashMap<_, _>>()
+        resolve_jump_hosts(&conn, &host, None)?
     };
-
-    let mut session = match connect_tcp(&host, known, "target").await {
-        Ok(session) => session,
-        Err(failure) => {
-            let message = failure
-                .message
-                .unwrap_or_else(|| "SSH 连接失败".to_string());
-            return Err(match failure.host_key {
-                Some(key) => format!(
-                    "{message}。主机指纹：{} {}，请先在终端连接并信任该指纹",
-                    key.key_type, key.fingerprint
-                ),
-                None => message,
-            });
-        }
-    };
-
     let method = host.auth_method.clone();
     let password = if method == "password" {
         Some(
@@ -586,12 +826,22 @@ pub(crate) async fn exec_on_host(
     } else {
         None
     };
-    let (authenticated_session, authenticated) =
-        authenticate_handle(session, &host, &method, password, None).await?;
-    session = authenticated_session;
-    if !authenticated {
-        return Err("SSH 认证失败，请检查该主机的认证配置".into());
-    }
+    let session =
+        match connect_host_chain(db_state, &host, &jumps, &method, password, None, None).await {
+            Ok(chain) => chain.target,
+            Err(failure) => {
+                let message = failure
+                    .message
+                    .unwrap_or_else(|| "SSH 连接失败".to_string());
+                return Err(match failure.host_key {
+                    Some(key) => format!(
+                        "{message}。主机指纹：{} {}，请先在终端连接并信任该指纹",
+                        key.key_type, key.fingerprint
+                    ),
+                    None => message,
+                });
+            }
+        };
 
     let mut channel = session
         .channel_open_session()
@@ -740,49 +990,11 @@ pub async fn ssh_connect(
         .parse::<i64>()
         .map_err(|_| "无效的主机 id".to_string())?;
 
-    let (host, known, jump) = {
+    let (host, jumps) = {
         let conn = db_state.db.lock().map_err(|_| "数据库繁忙".to_string())?;
         let host = db::get(&conn, numeric_id)?.ok_or_else(|| "主机不存在".to_string())?;
-        let known = db::list_host_keys(&conn, &host.ip, host.port)?
-            .into_iter()
-            .collect::<HashMap<_, _>>();
-        let requested = jump_host_id
-            .filter(|value| !value.trim().is_empty())
-            .unwrap_or_else(|| host.jump_host_id.clone());
-        let requested = requested.trim();
-        if !requested.is_empty() && requested != "0" {
-            let jump_id = requested
-                .parse::<i64>()
-                .map_err(|_| "无效的跳板机 id".to_string())?;
-            if jump_id == numeric_id {
-                return Ok(result(
-                    "error",
-                    None,
-                    None,
-                    Some("跳板机不能是当前主机".into()),
-                ));
-            }
-            let jump = db::get(&conn, jump_id)?.ok_or_else(|| "跳板机不存在".to_string())?;
-            if !jump.jump_host_id.trim().is_empty() && jump.jump_host_id != "0" {
-                return Ok(result(
-                    "error",
-                    None,
-                    None,
-                    Some("暂不支持多级跳板机，请让跳板机保持直连".into()),
-                ));
-            }
-            if jump.protocol != "ssh" {
-                return Ok(result(
-                    "error",
-                    None,
-                    None,
-                    Some("跳板机协议暂未接入真实连接".into()),
-                ));
-            }
-            (host, known, Some(jump))
-        } else {
-            (host, known, None)
-        }
+        let jumps = resolve_jump_hosts(&conn, &host, jump_host_id.as_deref())?;
+        (host, jumps)
     };
 
     if host.protocol != "ssh" {
@@ -819,92 +1031,16 @@ pub async fn ssh_connect(
         ));
     }
 
-    let mut jump_session = None;
-    let mut target_session = if let Some(jump_host) = jump {
-        let jump_known = {
-            let conn = db_state.db.lock().map_err(|_| "数据库繁忙".to_string())?;
-            db::list_host_keys(&conn, &jump_host.ip, jump_host.port)?
-                .into_iter()
-                .collect::<HashMap<_, _>>()
-        };
-        let session = match connect_tcp(&jump_host, jump_known, "jump").await {
-            Ok(session) => session,
-            Err(failure) => return Ok(failure),
-        };
-        let jump_method = jump_host.auth_method.clone();
-        if !matches!(jump_method.as_str(), "password" | "key" | "agent") {
-            return Ok(result(
-                "error",
-                None,
-                None,
-                Some("跳板机认证方式不支持".into()),
-            ));
-        }
-        let jump_password = if jump_method == "password" {
-            secrets::get(&jump_host.id).ok().flatten()
-        } else {
-            None
-        };
-        if jump_method == "password" && jump_password.is_none() {
-            return Ok(result(
-                "error",
-                None,
-                None,
-                Some("跳板机需要密码，请先在跳板机设置中保存密码".into()),
-            ));
-        }
-        let (returned, authenticated) =
-            match authenticate_handle(session, &jump_host, &jump_method, jump_password, None).await
-            {
-                Ok(value) => value,
-                Err(message) => {
-                    return Ok(result(
-                        "error",
-                        None,
-                        None,
-                        Some(format!("跳板机认证失败：{message}")),
-                    ))
-                }
-            };
-        if !authenticated {
-            return Ok(result(
-                "auth_failed",
-                None,
-                None,
-                Some("跳板机认证失败，请检查跳板机的账号、密码或私钥".into()),
-            ));
-        }
-        let channel = returned
-            .channel_open_direct_tcpip(host.ip.as_str(), host.port as u32, "127.0.0.1", 0)
-            .await
-            .map_err(|error| format!("跳板机建立转发通道失败：{error}"))?;
-        let stream = channel.into_stream();
-        jump_session = Some(returned);
-        match connect_stream(&host, known, stream, "target").await {
-            Ok(session) => session,
-            Err(failure) => return Ok(failure),
-        }
-    } else {
-        match connect_tcp(&host, known, "target").await {
-            Ok(session) => session,
-            Err(failure) => return Ok(failure),
-        }
+    let chain = match connect_host_chain(
+        &db_state, &host, &jumps, &method, password, passphrase, None,
+    )
+    .await
+    {
+        Ok(chain) => chain,
+        Err(failure) => return Ok(failure),
     };
-
-    let (returned, authenticated) =
-        match authenticate_handle(target_session, &host, &method, password, passphrase).await {
-            Ok(value) => value,
-            Err(message) => return Ok(result("error", None, None, Some(message))),
-        };
-    target_session = returned;
-    if !authenticated {
-        let message = match method.as_str() {
-            "key" => "私钥认证失败，请确认公钥已加入目标机 authorized_keys",
-            "agent" => "SSH Agent 中没有被目标机接受的私钥",
-            _ => "用户名或密码错误",
-        };
-        return Ok(result("auth_failed", None, None, Some(message.into())));
-    }
+    let target_session = chain.target;
+    let jump_sessions = chain.jumps;
 
     let channel = target_session
         .channel_open_session()
@@ -941,7 +1077,7 @@ pub async fn ssh_connect(
     let read_app = app.clone();
     tauri::async_runtime::spawn(async move {
         let target_session = target_session;
-        let mut jump_session = jump_session;
+        let jump_sessions = jump_sessions;
         loop {
             match read_half.wait().await {
                 Some(ChannelMsg::Data { data }) => {
@@ -980,7 +1116,7 @@ pub async fn ssh_connect(
         let _ = target_session
             .disconnect(Disconnect::ByApplication, "", "en")
             .await;
-        if let Some(jump) = jump_session.take() {
+        for jump in jump_sessions {
             let _ = jump.disconnect(Disconnect::ByApplication, "", "en").await;
         }
         if let Ok(mut sessions) = read_manager.lock() {

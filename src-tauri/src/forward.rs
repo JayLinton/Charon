@@ -1,7 +1,7 @@
 use crate::db;
 use crate::host_commands::DbState;
 use crate::secrets;
-use crate::ssh::{authenticate_handle, connect_tcp, connect_tcp_remote, ClientHandler};
+use crate::ssh::{connect_host_chain, resolve_jump_hosts, ClientHandler};
 use russh::{client, Disconnect};
 use serde::Serialize;
 use std::collections::HashMap;
@@ -99,7 +99,7 @@ pub async fn start_forward(
         return Err("该规则已在运行".into());
     }
 
-    let (rule, host, known) = {
+    let (rule, host, jumps) = {
         let conn = db_state.db.lock().map_err(|_| "数据库繁忙".to_string())?;
         let rule = db::get_forward_rule(&conn, rule_id)?.ok_or_else(|| "规则不存在".to_string())?;
         let host_id = rule
@@ -107,34 +107,34 @@ pub async fn start_forward(
             .parse::<i64>()
             .map_err(|_| "无效的主机 id".to_string())?;
         let host = db::get(&conn, host_id)?.ok_or_else(|| "经由主机不存在".to_string())?;
-        let known = db::list_host_keys(&conn, &host.ip, host.port)?
-            .into_iter()
-            .collect::<HashMap<_, _>>();
-        (rule, host, known)
+        let jumps = resolve_jump_hosts(&conn, &host, None)?;
+        (rule, host, jumps)
     };
-    if host.jump_host_id.trim() != "" && host.jump_host_id.trim() != "0" {
-        return Err("端口转发暂不支持跳板机，请直接连接目标主机".into());
-    }
+    let password = if host.auth_method == "password" {
+        match secrets::get(&host.id)? {
+            Some(value) => Some(value),
+            None => {
+                return Err("该主机没有保存密码，请先在终端连接并保存凭据".into());
+            }
+        }
+    } else {
+        None
+    };
 
     if rule.kind == "remote" {
-        let session = connect_tcp_remote(&host, known, (rule.local_host.clone(), rule.local_port))
-            .await
-            .map_err(connect_error)?;
-        let password = if host.auth_method == "password" {
-            match secrets::get(&host.id)? {
-                Some(value) => Some(value),
-                None => {
-                    return Err("该主机没有保存密码，请先在终端连接并保存凭据".into());
-                }
-            }
-        } else {
-            None
-        };
-        let (mut session, authenticated) =
-            authenticate_handle(session, &host, &host.auth_method, password, None).await?;
-        if !authenticated {
-            return Err("SSH 认证失败，请检查凭据".into());
-        }
+        let mut chain = connect_host_chain(
+            &db_state,
+            &host,
+            &jumps,
+            &host.auth_method,
+            password,
+            None,
+            Some((rule.local_host.clone(), rule.local_port)),
+        )
+        .await
+        .map_err(connect_error)?;
+        let mut session = chain.target;
+        let jump_sessions = std::mem::take(&mut chain.jumps);
         let bind_host = rule.remote_host.clone();
         let bind_port = rule.remote_port;
         session
@@ -157,6 +157,9 @@ pub async fn start_forward(
             let _ = session
                 .disconnect(Disconnect::ByApplication, "", "en")
                 .await;
+            for jump in jump_sessions {
+                let _ = jump.disconnect(Disconnect::ByApplication, "", "en").await;
+            }
             if let Ok(mut inner) = manager_inner.lock() {
                 inner.remove(&rule_id);
             }
@@ -182,25 +185,19 @@ pub async fn start_forward(
         .await
         .map_err(|error| format!("本地端口 {} 无法监听：{error}", rule.local_port))?;
 
-    let session = connect_tcp(&host, known, "direct")
-        .await
-        .map_err(connect_error)?;
-    let password = if host.auth_method == "password" {
-        match secrets::get(&host.id)? {
-            Some(value) => Some(value),
-            None => {
-                return Err("该主机没有保存密码，请先在终端连接并保存凭据".into());
-            }
-        }
-    } else {
-        None
-    };
-    let (session, authenticated) =
-        authenticate_handle(session, &host, &host.auth_method, password, None).await?;
-    if !authenticated {
-        return Err("SSH 认证失败，请检查凭据".into());
-    }
-    let session = Arc::new(session);
+    let chain = connect_host_chain(
+        &db_state,
+        &host,
+        &jumps,
+        &host.auth_method,
+        password,
+        None,
+        None,
+    )
+    .await
+    .map_err(connect_error)?;
+    let session = Arc::new(chain.target);
+    let jump_sessions = chain.jumps;
 
     let (stop_tx, mut stop_rx) = watch::channel(false);
     let manager_inner = manager.inner.clone();
@@ -233,6 +230,9 @@ pub async fn start_forward(
                     });
                 }
             }
+        }
+        for jump in jump_sessions {
+            let _ = jump.disconnect(Disconnect::ByApplication, "", "en").await;
         }
         if let Ok(mut inner) = manager_inner.lock() {
             inner.remove(&rule_id);

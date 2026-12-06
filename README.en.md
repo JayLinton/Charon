@@ -1,4 +1,4 @@
-<div align="center">
+﻿<div align="center">
 
 <a href="README.md">简体中文</a> · <b>English</b>
 
@@ -18,7 +18,7 @@ an AI assistant and remote monitoring — all inside a single native window.
 ![React](https://img.shields.io/badge/React-18-61DAFB?style=flat-square&logo=react&logoColor=black)
 ![TypeScript](https://img.shields.io/badge/TypeScript-5.9-3178C6?style=flat-square&logo=typescript&logoColor=white)
 ![Windows](https://img.shields.io/badge/Windows-10%20%2F%2011-0078D4?style=flat-square&logo=windows&logoColor=white)
-![Version](https://img.shields.io/badge/version-0.1.16-2EA44F?style=flat-square)
+![Version](https://img.shields.io/badge/version-0.1.17-2EA44F?style=flat-square)
 
 </div>
 
@@ -34,7 +34,7 @@ or beautiful mockups that cannot actually connect to anything.
 Charon tries to be both:
 
 - **Real connections.** Not a simulated terminal. Password, private key, Windows SSH Agent and
-  single-hop jump hosts all go through a real SSH stack.
+  multi-hop jump hosts all go through a real SSH stack.
 - **Real data.** Hosts live in SQLite, passwords in Windows Credential Manager, and SFTP, port
   forwarding, Docker and monitoring talk to the actual remote machine.
 - **A calm interface.** A borderless window, one consistent MiSans typeface and restrained motion —
@@ -49,7 +49,7 @@ Charon tries to be both:
 | **Hosts** | Create, edit, delete, group, search; grid and list views; hosts, groups and ordering persist in SQLite |
 | **Credentials** | Passwords and key passphrases go to Windows Credential Manager; the database keeps only host config and key paths |
 | **Real SSH** | Password, private key (optional passphrase) and Windows OpenSSH Agent; SHA256 host-key verification with change warnings |
-| **Jump hosts** | Single-hop ProxyJump; jump and target host keys are verified separately and each uses its own saved credentials |
+| **Jump hosts** | Multi-hop ProxyJump (up to 8 hops); every hop and the target verify host keys separately and use their own saved credentials |
 | **Terminal** | xterm.js, 256 colors, split panes (horizontal / vertical), broadcast input, scrollback, reconnect and auto-reconnect |
 | **Terminal UX** | Copy/paste shortcuts, right-click copy or paste, clickable links, `Ctrl+F` find, command-block copy |
 | **SFTP** | Real local and remote browsing, upload/download, transfer queue, progress, cancel, mkdir/rename/delete |
@@ -132,7 +132,7 @@ pnpm tauri build
 Output:
 
 ```text
-src-tauri/target/release/bundle/nsis/Charon_0.1.16_x64-setup.exe
+src-tauri/target/release/bundle/nsis/Charon_0.1.17_x64-setup.exe
 ```
 
 The installer may also be available from GitHub Releases. If no release is published yet, use the
@@ -205,7 +205,7 @@ The script keeps `package.json`, `Cargo.toml`, `Cargo.lock`, `tauri.conf.json` a
 
 ## Known limitations
 
-- Jump hosts are single-hop only; SFTP and port forwarding do not yet support jump hosts.
+- Jump chains are limited to 8 hops; SFTP, Docker, monitoring and port forwarding all support jump chains.
 - Port forwarding and SOCKS5 listen on localhost only; SOCKS5 has no username/password auth yet.
 - Remote monitoring depends on Linux `/proc`; non-Linux hosts show "live data unavailable".
 - The Docker panel requires Docker on the remote host and permission to run it over SSH.
@@ -216,13 +216,13 @@ The script keeps `package.json`, `Cargo.toml`, `Cargo.lock`, `tauri.conf.json` a
 
 - [x] Shell and 1440×900 native window
 - [x] SQLite host persistence and Windows credentials
-- [x] Real SSH: password / private key / Agent / single-hop jump host
+- [x] Real SSH: password / private key / Agent / multi-hop jump hosts
 - [x] Real SFTP, local pane, transfer queue
 - [x] Local / remote / SOCKS5 port forwarding
 - [x] Encrypted WebDAV / Gist sync with field-level merge
 - [x] Streaming AI chat, Docker, real monitoring
 - [x] Tray, launch at login, update checks
-- [ ] Multi-hop jump hosts; SFTP and forwarding through jump hosts
+- [x] Multi-hop jump hosts; SFTP and forwarding through jump hosts
 - [ ] SOCKS5 auth, forwarding port ranges, finer-grained permissions
 - [ ] Performance, accessibility and long-term stability
 - [ ] Trusted code signing and a public release channel
@@ -239,3 +239,4 @@ The script keeps `package.json`, `Cargo.toml`, `Cargo.lock`, `tauri.conf.json` a
 
 This repository does not include an open-source license yet. Until a license is added, do not
 redistribute the code or installers.
+

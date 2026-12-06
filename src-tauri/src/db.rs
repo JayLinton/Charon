@@ -238,21 +238,28 @@ fn validate_jump(conn: &Connection, self_id: i64, jump_id: i64) -> Result<(), St
     if jump_id == self_id {
         return Err("跳板机不能选择当前主机".into());
     }
-    let jump = get(conn, jump_id)?.ok_or_else(|| "所选跳板机不存在".to_string())?;
-    if !jump.jump_host_id.is_empty() {
-        return Err("暂不支持多级跳板机".into());
-    }
+
+    let mut seen = std::collections::HashSet::new();
     if self_id > 0 {
-        let dependents: i64 = conn
-            .query_row(
-                "SELECT COUNT(*) FROM hosts WHERE jump_host_id=?1 AND id<>?1",
-                params![self_id],
-                |row| row.get(0),
-            )
-            .map_err(|e| e.to_string())?;
-        if dependents > 0 {
-            return Err("该主机已被其他主机作为跳板机，不能再设置跳板机".into());
+        seen.insert(self_id);
+    }
+    let mut current = Some(jump_id);
+    let mut depth = 0;
+    while let Some(id) = current {
+        if !seen.insert(id) {
+            return Err("跳板机链路存在循环".into());
         }
+        depth += 1;
+        if depth > 8 {
+            return Err("跳板机层级过深（最多 8 级）".into());
+        }
+        let host = get(conn, id)?.ok_or_else(|| "所选跳板机不存在".to_string())?;
+        current = host
+            .jump_host_id
+            .trim()
+            .parse::<i64>()
+            .ok()
+            .filter(|value| *value > 0);
     }
     Ok(())
 }
@@ -829,7 +836,7 @@ mod tests {
     }
 
     #[test]
-    fn rejects_multi_level_jump() {
+    fn allows_jump_chain_and_rejects_cycle() {
         let conn = Connection::open_in_memory().unwrap();
         migrate(&conn).unwrap();
         seed(&conn).unwrap();
@@ -841,7 +848,17 @@ mod tests {
 
         let mut chained = input("jump-edited");
         chained.jump_host_id = Some(other.id.clone());
-        assert!(update(&conn, jump.id.parse().unwrap(), &chained).is_err());
+        update(&conn, jump.id.parse().unwrap(), &chained).unwrap();
+
+        let mut first = input("cycle-a");
+        first.jump_host_id = Some(other.id.clone());
+        let first = create(&conn, &first).unwrap();
+        let mut second = input("cycle-b");
+        second.jump_host_id = Some(first.id.clone());
+        let second = create(&conn, &second).unwrap();
+        let mut loop_input = input("cycle-a");
+        loop_input.jump_host_id = Some(second.id.clone());
+        assert!(update(&conn, first.id.parse().unwrap(), &loop_input).is_err());
     }
 
     #[test]

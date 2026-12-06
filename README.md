@@ -1,4 +1,4 @@
-<div align="center">
+﻿<div align="center">
 
 <a href="README.en.md">English</a> · <b>简体中文</b>
 
@@ -18,7 +18,7 @@ Windows 上的现代化 SSH 客户端：真实终端、SFTP、端口转发、加
 ![React](https://img.shields.io/badge/React-18-61DAFB?style=flat-square&logo=react&logoColor=black)
 ![TypeScript](https://img.shields.io/badge/TypeScript-5.9-3178C6?style=flat-square&logo=typescript&logoColor=white)
 ![Windows](https://img.shields.io/badge/Windows-10%20%2F%2011-0078D4?style=flat-square&logo=windows&logoColor=white)
-![Version](https://img.shields.io/badge/version-0.1.16-2EA44F?style=flat-square)
+![Version](https://img.shields.io/badge/version-0.1.17-2EA44F?style=flat-square)
 
 </div>
 
@@ -32,7 +32,7 @@ SSH 客户端通常只有两种：功能堆满但界面粗糙的“运维工具�
 
 Charon 想同时做到两边：
 
-- **真连接**：不是模拟终端。密码、私钥、Windows SSH Agent、单级跳板机全部走真实 SSH。
+- **真连接**：不是模拟终端。密码、私钥、Windows SSH Agent、多级跳板机全部走真实 SSH。
 - **真数据**：主机存在 SQLite，密码进 Windows 凭据管理器，SFTP、端口转发、Docker、监控都连接真实远端。
 - **安静的界面**：无边框窗口、统一 MiSans 字体、克制的动效，长时间盯着也不累。
 - **本地优先**：没有账号体系，不强制云同步；备份用 AES-256-GCM 加密，密钥只在本机。
@@ -44,7 +44,7 @@ Charon 想同时做到两边：
 | **主机管理** | 新增 / 编辑 / 删除 / 分组 / 搜索 / 网格与列表视图；主机、分组、排序全部持久化到 SQLite |
 | **凭据安全** | 密码和私钥口令存入 Windows Credential Manager；数据库只保存主机配置和私钥路径 |
 | **真实 SSH** | 密码、私钥（可选口令）、Windows OpenSSH Agent 三种认证；SHA256 主机指纹校验与变更告警 |
-| **跳板机** | 单级 ProxyJump；跳板机与目标机分别校验指纹，分别使用各自保存的认证方式 |
+| **跳板机** | 多级 ProxyJump（最多 8 级）；每一跳与目标机分别校验指纹，分别使用各自保存的认证方式 |
 | **终端** | xterm.js、256 色、分屏（左右 / 上下）、广播输入、滚动缓冲、断线重连、自动重连 |
 | **终端体验** | 复制粘贴快捷键、右键复制/粘贴、可点击超链接、`Ctrl+F` 查找、命令块复制 |
 | **SFTP** | 本地与远端目录真实浏览、上传 / 下载、传输队列、进度、取消、新建 / 重命名 / 删除 |
@@ -118,7 +118,7 @@ pnpm tauri build
 输出：
 
 ```text
-src-tauri/target/release/bundle/nsis/Charon_0.1.16_x64-setup.exe
+src-tauri/target/release/bundle/nsis/Charon_0.1.17_x64-setup.exe
 ```
 
 安装包也可以从 GitHub Releases 获取；如果暂未发布，使用上面的源码构建即可。
@@ -186,7 +186,7 @@ pnpm version:patch   # 或 version:minor / version:major
 
 ## 已知限制
 
-- 跳板机仅支持单级；SFTP 与端口转发暂不支持经过跳板机。
+- 跳板机最多 8 级；SFTP、Docker、监控、端口转发均可经过跳板链。
 - 端口转发与 SOCKS5 仅监听本机，SOCKS5 暂不支持用户名 / 密码认证。
 - 远程监控依赖 Linux `/proc`；非 Linux 主机会显示“实时数据不可用”。
 - Docker 面板要求远端已安装 Docker 且当前用户有执行权限。
@@ -203,7 +203,7 @@ pnpm version:patch   # 或 version:minor / version:major
 - [x] 加密 WebDAV / Gist 同步与字段级合并
 - [x] AI 流式对话、Docker、真实监控
 - [x] 托盘、开机启动、自动更新检查
-- [ ] 多级跳板机与 SFTP / 转发经跳板机
+- [x] 多级跳板机与 SFTP / 转发经跳板机
 - [ ] SOCKS5 认证、转发端口范围与更细粒度权限
 - [ ] 性能、可访问性与长期稳定性打磨
 - [ ] 正式代码签名与发布通道
@@ -219,3 +219,4 @@ pnpm version:patch   # 或 version:minor / version:major
 ## License
 
 本仓库暂未附带开源许可证。在许可证明确前，请勿将代码或安装包用于再分发或商业分发。
+
