@@ -143,8 +143,7 @@ Output:
 src-tauri/target/release/bundle/nsis/Charon_0.7.9_x64-setup.exe
 ```
 
-The installer may also be available from GitHub Releases. If no release is published yet, use the
-source build above.
+The installer is also available from [GitHub Releases](https://github.com/JayLinton/Charon/releases/tag/v0.7.9).
 
 ### First connection
 

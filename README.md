@@ -128,7 +128,7 @@ pnpm tauri build
 src-tauri/target/release/bundle/nsis/Charon_0.7.9_x64-setup.exe
 ```
 
-安装包也可以从 GitHub Releases 获取；如果暂未发布，使用上面的源码构建即可。
+安装包也可以从 [GitHub Releases](https://github.com/JayLinton/Charon/releases/tag/v0.7.9) 获取。
 
 ### 第一次连接
 
