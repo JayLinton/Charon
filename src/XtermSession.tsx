@@ -4,7 +4,7 @@ import { SearchAddon } from "@xterm/addon-search";
 import { WebLinksAddon } from "@xterm/addon-web-links";
 import { Terminal, type ITheme } from "@xterm/xterm";
 import "@xterm/xterm/css/xterm.css";
-import { copyText, openExternal, readClipboard, sshResize, sshWrite } from "./native";
+import { copyText, localSnapshot, openExternal, readClipboard, sshResize, sshWrite } from "./native";
 import { attachSession, attachStatus, initSshBus } from "./sshBus";
 
 function cssValue(styles: CSSStyleDeclaration, name: string, fallback: string): string {
@@ -195,6 +195,16 @@ export default function XtermSession({
       const attached = attachSession(sessionId, (data) => term?.write(data));
       unsubscribeData = attached.unsubscribe;
       if (attached.replay) term.write(attached.replay);
+      else if (sessionId.startsWith("local~")) {
+        // Local shells print their prompt immediately, often before this terminal
+        // is mounted. The backend keeps a small snapshot as a race-free fallback.
+        void localSnapshot(sessionId)
+          .then((data) => {
+            if (disposed || !term || !data) return;
+            if (term.buffer.active.length <= 1) term.write(data);
+          })
+          .catch(() => {});
+      }
 
       const status = attachStatus(sessionId, (event) => {
         if (event.status === "closed" || event.status === "error") {

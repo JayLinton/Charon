@@ -950,14 +950,56 @@ pub(crate) async fn exec_on_host(
 
 fn os_key(text: &str) -> &'static str {
     let lower = text.to_lowercase();
-    if lower.contains("id=ubuntu") {
+    if lower.trim().is_empty() {
+        return "";
+    }
+    if lower.contains("windows") || lower.contains("microsoft") {
+        "windows"
+    } else if lower.contains("id=ubuntu") {
         "ubuntu"
     } else if lower.contains("id=debian") {
         "debian"
+    } else if lower.contains("id=rocky") || lower.contains("rocky") {
+        "rocky"
+    } else if lower.contains("id=almalinux")
+        || lower.contains("almalinux")
+        || lower.contains("id=alma")
+    {
+        "alma"
+    } else if lower.contains("openeuler") || lower.contains("open euler") {
+        "openeuler"
+    } else if lower.contains("id=opencloudos") || lower.contains("opencloudos") {
+        "opencloudos"
+    } else if lower.contains("id=tencentos")
+        || lower.contains("tencentos")
+        || lower.contains("tlinux")
+    {
+        "tencentos"
+    } else if lower.contains("id=deepin") || lower.contains("deepin") {
+        "deepin"
+    } else if lower.contains("id=fedora") {
+        "fedora"
+    } else if lower.contains("id=opensuse") || lower.contains("opensuse") {
+        "opensuse"
+    } else if lower.contains("id=sles") || lower.contains("sles") || lower.contains("suse") {
+        "suse"
+    } else if lower.contains("id=ol") || lower.contains("oracle") {
+        "oracle"
+    } else if lower.contains("id=arch")
+        || lower.contains("arch linux")
+        || lower.contains("archlinux")
+    {
+        "archlinux"
+    } else if lower.contains("id=gentoo") || lower.contains("gentoo") {
+        "gentoo"
+    } else if lower.contains("id=nixos") || lower.contains("nixos") {
+        "nixos"
+    } else if lower.contains("id=freebsd") || lower.contains("freebsd") {
+        "freebsd"
+    } else if lower.contains("id=openwrt") || lower.contains("openwrt") {
+        "openwrt"
     } else if lower.contains("id=centos")
         || lower.contains("id=rhel")
-        || lower.contains("id=rocky")
-        || lower.contains("id=almalinux")
         || lower.contains("centos")
         || lower.contains("red hat")
     {
@@ -967,8 +1009,61 @@ fn os_key(text: &str) -> &'static str {
     } else if lower.contains("id=alpine") || lower.contains("alpine") {
         "alpine"
     } else {
-        ""
+        "linux"
     }
+}
+
+async fn exec_on_client(
+    client: &client::Handle<ClientHandler>,
+    command: &str,
+    timeout: Duration,
+) -> Result<String, String> {
+    let mut channel = client
+        .channel_open_session()
+        .await
+        .map_err(|error| format!("打开 SSH 会话失败：{error}"))?;
+    channel
+        .exec(true, command)
+        .await
+        .map_err(|error| format!("执行远程命令失败：{error}"))?;
+
+    let collect = async {
+        let mut stdout = Vec::new();
+        while let Some(message) = channel.wait().await {
+            match message {
+                ChannelMsg::Data { data } => {
+                    if stdout.len() < 1024 * 1024 {
+                        stdout.extend_from_slice(&data);
+                    }
+                }
+                ChannelMsg::Eof | ChannelMsg::Close | ChannelMsg::ExitStatus { .. } => break,
+                _ => {}
+            }
+        }
+        String::from_utf8_lossy(&stdout).into_owned()
+    };
+    tokio::time::timeout(timeout, collect)
+        .await
+        .map_err(|_| "执行远程命令超时".to_string())
+}
+
+async fn detect_os_over_client(client: &client::Handle<ClientHandler>) -> String {
+    let out = exec_on_client(
+        client,
+        "cat /etc/os-release 2>/dev/null",
+        Duration::from_secs(6),
+    )
+    .await
+    .unwrap_or_default();
+    let mut os = os_key(&out);
+    if os.is_empty() || os == "linux" {
+        if let Ok(win) = exec_on_client(client, "cmd /c ver", Duration::from_secs(6)).await {
+            if os_key(&win) == "windows" {
+                os = "windows";
+            }
+        }
+    }
+    os.to_string()
 }
 
 #[tauri::command]
@@ -982,8 +1077,27 @@ pub async fn detect_host_os(
         "cat /etc/os-release 2>/dev/null",
         Duration::from_secs(10),
     )
-    .await?;
-    let os = os_key(&out);
+    .await;
+    let mut os = match out {
+        Ok(text) => os_key(&text),
+        Err(_) => "",
+    };
+    // Windows OpenSSH has no /etc/os-release and its default shell is cmd/PowerShell.
+    // Only probe Windows when Linux detection did not produce a specific distro.
+    if os.is_empty() || os == "linux" {
+        if let Ok(win) = exec_on_host(
+            db_state.inner(),
+            &host_id,
+            "cmd /c ver",
+            Duration::from_secs(8),
+        )
+        .await
+        {
+            if os_key(&win) == "windows" {
+                os = "windows";
+            }
+        }
+    }
     if os.is_empty() {
         return Ok(String::new());
     }
@@ -1002,7 +1116,21 @@ mod tests {
     #[test]
     fn identifies_centos_family() {
         assert_eq!(os_key("ID=\"centos\"\nID_LIKE=\"rhel fedora\"\n"), "centos");
-        assert_eq!(os_key("ID=rocky\n"), "centos");
+        assert_eq!(os_key("ID=rocky\n"), "rocky");
+        assert_eq!(os_key("ID=almalinux\nID_LIKE=\"rhel fedora\"\n"), "alma");
+        assert_eq!(
+            os_key("ID=openEuler\nID_LIKE=\"rhel fedora\"\n"),
+            "openeuler"
+        );
+        assert_eq!(os_key("ID=opencloudos\n"), "opencloudos");
+        assert_eq!(os_key("ID=tencentos\n"), "tencentos");
+        assert_eq!(os_key("ID=arch\n"), "archlinux");
+        assert_eq!(os_key("ID=someunknown\n"), "linux");
+        assert_eq!(
+            os_key("Microsoft Windows [Version 10.0.20348.2849]"),
+            "windows"
+        );
+        assert_eq!(os_key(""), "");
     }
 
     #[test]
@@ -1038,6 +1166,7 @@ pub async fn ssh_test(
     if port == 0 {
         return Err("端口必须在 1-65535 之间".into());
     }
+    let started = std::time::Instant::now();
     let host = db::HostDto {
         id: "0".into(),
         name: "connection-test".into(),
@@ -1057,6 +1186,7 @@ pub async fn ssh_test(
         lat: 0,
         key: String::new(),
         updated_at: String::new(),
+        last_connected_at: String::new(),
         has_secret: false,
     };
     // Probe the host key first, then reconnect accepting that key. This tests
@@ -1084,10 +1214,7 @@ pub async fn ssh_test(
         .disconnect(Disconnect::ByApplication, "", "en")
         .await;
     if ok {
-        Ok(format!(
-            "连接成功 · {}@{}:{}",
-            host.user, host.ip, host.port
-        ))
+        Ok(format!("连接成功 · {} ms", started.elapsed().as_millis()))
     } else {
         Err("认证失败，请检查凭据".into())
     }
@@ -1161,6 +1288,18 @@ pub async fn ssh_connect(
     };
     let target_session = chain.target;
     let jump_sessions = chain.jumps;
+
+    // Detect the remote OS on the same authenticated connection. This also
+    // fixes Windows/unknown icons when no password was stored for later probes.
+    let detected_os = detect_os_over_client(&target_session).await;
+    if let Ok(numeric_id) = host.id.parse::<i64>() {
+        if let Ok(conn) = db_state.db.lock() {
+            let _ = db::mark_connected(&conn, numeric_id);
+            if !detected_os.is_empty() {
+                let _ = db::set_host_os(&conn, numeric_id, &detected_os);
+            }
+        }
+    }
 
     let channel = target_session
         .channel_open_session()

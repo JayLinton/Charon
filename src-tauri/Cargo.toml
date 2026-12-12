@@ -1,6 +1,6 @@
 [package]
 name = "charon"
-version = "0.5.4"
+version = "0.7.9"
 description = "Charon desktop SSH client"
 authors = ["Charon"]
 edition = "2021"
@@ -29,6 +29,7 @@ russh = { version = "=0.54.5", default-features = false, features = ["ring", "fl
 tokio = { version = "1", features = ["rt", "rt-multi-thread", "macros", "time", "sync", "io-util", "net"] }
 uuid = { version = "1", features = ["v4"] }
 russh-sftp = "4.0.0"
+portable-pty = "0.8"
 argon2 = "0.5"
 aes-gcm = "0.10"
 rand = "0.8"

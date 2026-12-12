@@ -29,6 +29,8 @@ export interface HostRecord {
   lat: number;
   key: string;
   hasSecret?: boolean;
+  updatedAt?: string;
+  lastConnectedAt?: string;
 }
 
 export interface SshHostKey {
@@ -269,17 +271,41 @@ export async function pickKeyFile(): Promise<string | null> {
 
 export async function sshWrite(sessionId: string, data: string): Promise<void> {
   if (!isTauri()) return;
+  if (sessionId.startsWith("local~")) {
+    await invoke("local_write", { sessionId, data });
+    return;
+  }
   await invoke("ssh_write", { sessionId, data });
 }
 
 export async function sshResize(sessionId: string, cols: number, rows: number): Promise<void> {
   if (!isTauri()) return;
+  if (sessionId.startsWith("local~")) {
+    await invoke("local_resize", { sessionId, cols, rows });
+    return;
+  }
   await invoke("ssh_resize", { sessionId, cols, rows });
 }
 
 export async function sshDisconnect(sessionId: string): Promise<void> {
   if (!isTauri()) return;
+  if (sessionId.startsWith("local~")) {
+    await invoke("local_kill", { sessionId });
+    return;
+  }
   await invoke("ssh_disconnect", { sessionId });
+}
+
+export type LocalShellKind = "powershell" | "cmd";
+
+export async function openLocalShell(kind: LocalShellKind): Promise<{ status: string; sessionId?: string; message?: string }> {
+  if (!isTauri()) return { status: "error", message: "本地终端只在桌面应用中可用" };
+  return invoke("open_local_shell", { kind });
+}
+
+export async function localSnapshot(sessionId: string): Promise<string> {
+  if (!isTauri()) return "";
+  return invoke("local_snapshot", { sessionId });
 }
 
 export async function sshTrustHostKey(

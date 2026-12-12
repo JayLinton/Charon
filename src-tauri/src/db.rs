@@ -20,7 +20,8 @@ CREATE TABLE IF NOT EXISTS hosts (
   status TEXT NOT NULL DEFAULT 'idle',
   sort INTEGER NOT NULL DEFAULT 0,
   created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+  updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  last_connected_at TEXT NOT NULL DEFAULT ''
 );
 
 CREATE TABLE IF NOT EXISTS host_keys (
@@ -90,6 +91,7 @@ pub struct HostDto {
     pub lat: i64,
     pub key: String,
     pub updated_at: String,
+    pub last_connected_at: String,
     #[serde(default)]
     pub has_secret: bool,
 }
@@ -148,11 +150,12 @@ fn map_row(row: &Row) -> rusqlite::Result<HostDto> {
         lat: 0,
         key: String::new(),
         updated_at: row.get(14)?,
+        last_connected_at: row.get(15)?,
         has_secret: false,
     })
 }
 
-const SELECT: &str = "SELECT id,name,host,port,username,protocol,auth_method,group_name,tags,note,os,status,key_path,jump_host_id,updated_at FROM hosts";
+const SELECT: &str = "SELECT id,name,host,port,username,protocol,auth_method,group_name,tags,note,os,status,key_path,jump_host_id,updated_at,last_connected_at FROM hosts";
 
 pub fn open(path: &Path) -> Result<Connection, String> {
     if let Some(parent) = path.parent() {
@@ -164,7 +167,48 @@ pub fn open(path: &Path) -> Result<Connection, String> {
     conn.pragma_update(None, "journal_mode", "WAL")
         .map_err(|e| e.to_string())?;
     migrate(&conn)?;
+    backup_once(&conn, path);
     Ok(conn)
+}
+
+// Keep a small rolling backup of the live database. This runs after migrations, so a
+// bad manual restore or a failed upgrade still leaves the last ten startup snapshots
+// available next to the database.
+fn backup_once(conn: &Connection, path: &Path) {
+    if !path.exists() {
+        return;
+    }
+    let dir = match path.parent() {
+        Some(parent) => parent.join("backups"),
+        None => return,
+    };
+    if std::fs::create_dir_all(&dir).is_err() {
+        return;
+    }
+    let stamp = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0);
+    let target = dir.join(format!("charon-{}.db", stamp));
+    let target_str = target.to_string_lossy().to_string();
+    if conn.execute("VACUUM INTO ?1", [&target_str]).is_err() {
+        return;
+    }
+    let mut files = std::fs::read_dir(&dir)
+        .map(|rd| {
+            rd.filter_map(Result::ok)
+                .map(|e| e.path())
+                .filter(|p| p.extension().and_then(|x| x.to_str()) == Some("db"))
+                .collect::<Vec<_>>()
+        })
+        .unwrap_or_default();
+    files.sort();
+    while files.len() > 10 {
+        if let Some(old) = files.first() {
+            let _ = std::fs::remove_file(old);
+        }
+        files.remove(0);
+    }
 }
 
 pub fn migrate(conn: &Connection) -> Result<(), String> {
@@ -186,6 +230,13 @@ pub fn migrate(conn: &Connection) -> Result<(), String> {
     if !columns.iter().any(|name| name == "jump_host_id") {
         conn.execute(
             "ALTER TABLE hosts ADD COLUMN jump_host_id INTEGER NOT NULL DEFAULT 0",
+            [],
+        )
+        .map_err(|e| e.to_string())?;
+    }
+    if !columns.iter().any(|name| name == "last_connected_at") {
+        conn.execute(
+            "ALTER TABLE hosts ADD COLUMN last_connected_at TEXT NOT NULL DEFAULT ''",
             [],
         )
         .map_err(|e| e.to_string())?;
@@ -371,6 +422,15 @@ pub fn delete(conn: &Connection, id: i64) -> Result<(), String> {
 pub fn set_host_os(conn: &Connection, id: i64, os: &str) -> Result<(), String> {
     conn.execute("UPDATE hosts SET os=?1 WHERE id=?2", params![os, id])
         .map_err(|e| e.to_string())?;
+    Ok(())
+}
+
+pub fn mark_connected(conn: &Connection, id: i64) -> Result<(), String> {
+    conn.execute(
+        "UPDATE hosts SET last_connected_at=CURRENT_TIMESTAMP WHERE id=?1",
+        params![id],
+    )
+    .map_err(|e| e.to_string())?;
     Ok(())
 }
 

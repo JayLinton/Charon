@@ -18,7 +18,7 @@ an AI assistant and remote monitoring — all inside a single native window.
 ![React](https://img.shields.io/badge/React-18-61DAFB?style=flat-square&logo=react&logoColor=black)
 ![TypeScript](https://img.shields.io/badge/TypeScript-5.9-3178C6?style=flat-square&logo=typescript&logoColor=white)
 ![Windows](https://img.shields.io/badge/Windows-10%20%2F%2011-0078D4?style=flat-square&logo=windows&logoColor=white)
-![Version](https://img.shields.io/badge/version-0.5.4-2EA44F?style=flat-square)
+![Version](https://img.shields.io/badge/version-0.7.9-2EA44F?style=flat-square)
 
 </div>
 
@@ -52,11 +52,14 @@ Charon tries to be both:
 | Area | What it does |
 | --- | --- |
 | **Hosts** | Create, edit, delete, group, search; grid and list views; hosts, groups and ordering persist in SQLite |
+| **Startup tabs** | Choose whether the next launch opens an empty tab bar or restores the tabs from the last session; an empty session is remembered too |
 | **Credentials** | Passwords and key passphrases go to Windows Credential Manager; the database keeps only host config and key paths |
 | **Real SSH** | Password, private key (optional passphrase) and Windows OpenSSH Agent; falls back to `~/.ssh/id_ed25519` / `id_rsa` when no key is set; SHA256 host-key verification with change warnings |
+| **Quick add** | Paste an `ssh` command to detect the user, host, port and key file; press Enter to fill the host form |
 | **Jump hosts** | Multi-hop ProxyJump (up to 8 hops); every hop and the target verify host keys separately and use their own saved credentials |
 | **Terminal** | xterm.js, 256 colors, split panes (horizontal / vertical), broadcast input, scrollback, reconnect and auto-reconnect |
-| **Terminal UX** | Copy/paste shortcuts, right-click copy or paste, clickable links, `Ctrl+F` find, command-block copy |
+| **Local shells** | Open Windows PowerShell or Command Prompt from the new-tab menu with a real PTY, managed alongside SSH tabs |
+| **Terminal UX** | Copy/paste shortcuts, right-click copy or paste, clickable links, `Ctrl+F` find, command-block copy; wheel-scrollable tab bar with auto-reveal for new or active tabs |
 | **SFTP** | Real local and remote browsing, upload/download, transfer queue, progress, cancel, mkdir/rename/delete; remote text editing and copy/cut/paste; the right panel browses the active host directly |
 | **Port forwarding** | Local, remote and dynamic SOCKS5; rules persist and show live status |
 | **Session audit** | Record input/output and session events, export JSON audit logs, with a sensitive-data warning |
@@ -65,7 +68,7 @@ Charon tries to be both:
 | **AI assistant** | OpenAI-compatible providers, streaming output, connection test; API keys stay in Windows Credential Manager |
 | **Docker** | Run `docker ps` over SSH, start/stop/restart containers, view logs, confirm risky actions |
 | **Monitoring** | CPU, memory, load, disk, network and uptime from Linux `/proc`; the host info dialog shows the real kernel and CPU model |
-| **Native experience** | Borderless window, system tray, close-to-tray, launch at login, single instance, window-state restore, update checks |
+| **Native experience** | Frameless rounded window, system tray, close-to-tray, launch at login, single instance, window-state restore, update checks |
 | **Theme & language** | Dark / light, Chinese / English; theme and sidebar preferences persist |
 
 ## Security model
@@ -137,7 +140,7 @@ pnpm tauri build
 Output:
 
 ```text
-src-tauri/target/release/bundle/nsis/Charon_0.5.4_x64-setup.exe
+src-tauri/target/release/bundle/nsis/Charon_0.7.9_x64-setup.exe
 ```
 
 The installer may also be available from GitHub Releases. If no release is published yet, use the

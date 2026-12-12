@@ -18,7 +18,7 @@ Windows 上的现代化 SSH 客户端：真实终端、SFTP、端口转发、加
 ![React](https://img.shields.io/badge/React-18-61DAFB?style=flat-square&logo=react&logoColor=black)
 ![TypeScript](https://img.shields.io/badge/TypeScript-5.9-3178C6?style=flat-square&logo=typescript&logoColor=white)
 ![Windows](https://img.shields.io/badge/Windows-10%20%2F%2011-0078D4?style=flat-square&logo=windows&logoColor=white)
-![Version](https://img.shields.io/badge/version-0.5.4-2EA44F?style=flat-square)
+![Version](https://img.shields.io/badge/version-0.7.9-2EA44F?style=flat-square)
 
 </div>
 
@@ -46,11 +46,14 @@ Charon 想同时做到两边：
 | 模块 | 能力 |
 | --- | --- |
 | **主机管理** | 新增 / 编辑 / 删除 / 分组 / 搜索 / 网格与列表视图；列表按日期分组，主机卡片可拖动排序；主机、分组、排序全部持久化到 SQLite |
+| **启动恢复** | 可在设置中选择下次启动时标签页为空，或恢复关闭前的标签页；空白状态也会被正确记住 |
 | **凭据安全** | 密码和私钥口令存入 Windows Credential Manager；数据库只保存主机配置和私钥路径 |
 | **真实 SSH** | 密码、私钥（可选口令）、Windows OpenSSH Agent 三种认证；未配置私钥时自动尝试 `~/.ssh/id_ed25519` / `id_rsa`；SHA256 主机指纹校验与变更告警 |
+| **快捷添加** | 粘贴 `ssh` 命令后自动识别用户、主机、端口与私钥，回车即可填入主机表单 |
 | **跳板机** | 多级 ProxyJump（最多 8 级）；每一跳与目标机分别校验指纹，分别使用各自保存的认证方式 |
 | **终端** | xterm.js、256 色、分屏（左右 / 上下）、广播输入、滚动缓冲、断线重连、自动重连 |
-| **终端体验** | 复制粘贴快捷键、右键复制/粘贴、可点击超链接、`Ctrl+F` 查找、命令块复制 |
+| **本机终端** | 新建标签下拉直接打开 Windows PowerShell 或命令提示符，真实 PTY，与 SSH 标签同栈管理 |
+| **终端体验** | 复制粘贴快捷键、右键复制/粘贴、可点击超链接、`Ctrl+F` 查找、命令块复制；标签栏支持滚轮横向滚动，新建 / 切换标签自动滚到可见 |
 | **SFTP** | 本地与远端目录真实浏览、上传 / 下载、传输队列、进度、取消、新建 / 重命名 / 删除；支持远端文本编辑、复制 / 剪切 / 粘贴；右侧面板可直接浏览当前主机并上传 / 下载 |
 | **端口转发** | 本地转发、远端转发、动态 SOCKS5；规则持久化，运行状态实时显示 |
 | **会话审计** | 录制输入输出、会话事件、导出 JSON 审计日志；录制前给出敏感信息提示 |
@@ -59,7 +62,7 @@ Charon 想同时做到两边：
 | **AI 助手** | OpenAI 兼容接口、多供应商、流式输出、连接测试；密钥存 Windows 凭据管理器 |
 | **Docker** | 通过 SSH 执行 `docker ps`，启动 / 停止 / 重启容器，查看日志，危险操作二次确认 |
 | **远程监控** | Linux `/proc` 读取 CPU、内存、负载、磁盘、网络、运行时长；主机信息卡展示真实内核与 CPU 型号 |
-| **原生体验** | 无边框窗口、系统托盘、关闭到托盘、开机启动、单实例、窗口状态恢复、自动更新检查 |
+| **原生体验** | 无边框圆角窗口、系统托盘、关闭到托盘、开机启动、单实例、窗口状态恢复、自动更新检查 |
 | **主题与语言** | 深色 / 浅色、中文 / English；侧栏宽度与主题偏好持久化 |
 
 ## 安全模型
@@ -89,7 +92,7 @@ flowchart LR
 ```
 
 - **前端**：React 18 + TypeScript + Vite，原型级视觉还原，xterm.js 负责终端渲染。
-- **后端**：Tauri 2 + Rust；SQLite（rusqlite）、Windows 凭据管理器（keyring）、SSH（russh / russh-sftp）。
+- **后端**：Tauri 2 + Rust；SQLite（rusqlite）、Windows 凭据管理器（keyring）、SSH（russh / russh-sftp）、本机终端（portable-pty）。
 - **原生能力**：窗口控制、托盘、开机启动、文件对话框、剪贴板、更新检查均由 Rust 实现。
 - **数据流**：前端只通过 Tauri command / event 访问系统；SSH 输出通过事件总线进入 xterm。
 
@@ -122,7 +125,7 @@ pnpm tauri build
 输出：
 
 ```text
-src-tauri/target/release/bundle/nsis/Charon_0.5.4_x64-setup.exe
+src-tauri/target/release/bundle/nsis/Charon_0.7.9_x64-setup.exe
 ```
 
 安装包也可以从 GitHub Releases 获取；如果暂未发布，使用上面的源码构建即可。

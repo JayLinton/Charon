@@ -18,6 +18,7 @@ mod groups;
 mod host_commands;
 mod known_hosts;
 mod local;
+mod local_shell;
 mod logging;
 mod monitor;
 mod secrets;
@@ -27,6 +28,7 @@ mod sync;
 
 use forward::ForwardManager;
 use host_commands::DbState;
+use local_shell::LocalManager;
 use sftp::SftpTransfers;
 use ssh::SshManager;
 
@@ -205,6 +207,11 @@ pub fn run() {
             ssh::ssh_write,
             ssh::ssh_resize,
             ssh::ssh_disconnect,
+            local_shell::open_local_shell,
+            local_shell::local_snapshot,
+            local_shell::local_write,
+            local_shell::local_resize,
+            local_shell::local_kill,
             ssh::ssh_trust_host_key,
             sftp::sftp_home,
             sftp::sftp_list,
@@ -269,6 +276,7 @@ pub fn run() {
                 db: Mutex::new(conn),
             });
             app.manage(SshManager::default());
+            app.manage(LocalManager::default());
             app.manage(SftpTransfers::default());
             app.manage(ai::AiManager::default());
             app.manage(ForwardManager::default());
