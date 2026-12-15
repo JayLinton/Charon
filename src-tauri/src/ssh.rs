@@ -1232,6 +1232,7 @@ pub async fn ssh_connect(
     jump_host_id: Option<String>,
     cols: u32,
     rows: u32,
+    shell: Option<String>,
 ) -> Result<SshConnectResult, String> {
     let numeric_id = host_id
         .parse::<i64>()
@@ -1317,10 +1318,26 @@ pub async fn ssh_connect(
         )
         .await
         .map_err(|error| format!("申请终端失败：{error}"))?;
-    channel
-        .request_shell(false)
-        .await
-        .map_err(|error| format!("启动 shell 失败：{error}"))?;
+    let requested_shell = shell
+        .as_deref()
+        .filter(|name| matches!(*name, "zsh" | "bash" | "fish"))
+        .filter(|_| detected_os != "windows");
+    if let Some(name) = requested_shell {
+        let command = format!(
+            "/bin/sh -c 'command -v {name} >/dev/null 2>&1 && exec {name} -l; exec \"${{SHELL:-/bin/sh}}\" -l'"
+        );
+        if channel.exec(false, command).await.is_err() {
+            channel
+                .request_shell(false)
+                .await
+                .map_err(|error| format!("启动 shell 失败：{error}"))?;
+        }
+    } else {
+        channel
+            .request_shell(false)
+            .await
+            .map_err(|error| format!("启动 shell 失败：{error}"))?;
+    }
 
     let session_id = format!("{}~{}", host.id, uuid::Uuid::new_v4().simple());
     let (tx, mut rx) = mpsc::unbounded_channel::<Command>();

@@ -18,7 +18,7 @@ Windows 上的现代化 SSH 客户端：真实终端、SFTP、端口转发、加
 ![React](https://img.shields.io/badge/React-18-61DAFB?style=flat-square&logo=react&logoColor=black)
 ![TypeScript](https://img.shields.io/badge/TypeScript-5.9-3178C6?style=flat-square&logo=typescript&logoColor=white)
 ![Windows](https://img.shields.io/badge/Windows-10%20%2F%2011-0078D4?style=flat-square&logo=windows&logoColor=white)
-![Version](https://img.shields.io/badge/version-0.7.9-2EA44F?style=flat-square)
+![Version](https://img.shields.io/badge/version-0.8.6-2EA44F?style=flat-square)
 
 </div>
 
@@ -29,6 +29,10 @@ Windows 上的现代化 SSH 客户端：真实终端、SFTP、端口转发、加
 > 使用前请先备份主机配置与加密仓库，并在自己的环境中审查代码与网络行为；因使用本软件造成的数据丢失或连接事故，需自行承担风险。
 
 ![Charon 主机总览](assets/charon-overview.png)
+
+![Charon AI 助手](assets/charon-ai.png)
+
+![Charon 终端主题与字体设置](assets/charon-themes.png)
 
 ## 为什么是 Charon
 
@@ -53,13 +57,15 @@ Charon 想同时做到两边：
 | **跳板机** | 多级 ProxyJump（最多 8 级）；每一跳与目标机分别校验指纹，分别使用各自保存的认证方式 |
 | **终端** | xterm.js、256 色、分屏（左右 / 上下）、广播输入、滚动缓冲、断线重连、自动重连 |
 | **本机终端** | 新建标签下拉直接打开 Windows PowerShell 或命令提示符，真实 PTY，与 SSH 标签同栈管理 |
-| **终端体验** | 复制粘贴快捷键、右键复制/粘贴、可点击超链接、`Ctrl+F` 查找、命令块复制；标签栏支持滚轮横向滚动，新建 / 切换标签自动滚到可见 |
+| **终端体验** | 复制粘贴快捷键、右键复制/粘贴、选中即复制、多行粘贴确认、终端响铃、可点击超链接、`Ctrl+F` 查找、命令块复制；标签栏支持滚轮横向滚动，新建 / 切换标签自动滚到可见 |
+| **终端外观** | 13 套热门深浅配色（Charon / Solarized / Dracula / Nord / One Dark / Tokyo Night / Catppuccin / GitHub / Gruvbox，含 4 套浅色），可跟随软件明暗主题；字体、字重、字号、行高、光标样式与闪烁可调，实时应用并持久化 |
 | **SFTP** | 本地与远端目录真实浏览、上传 / 下载、传输队列、进度、取消、新建 / 重命名 / 删除；支持远端文本编辑、复制 / 剪切 / 粘贴；右侧面板可直接浏览当前主机并上传 / 下载 |
 | **端口转发** | 本地转发、远端转发、动态 SOCKS5；规则持久化，运行状态实时显示 |
 | **会话审计** | 录制输入输出、会话事件、导出 JSON 审计日志；录制前给出敏感信息提示 |
 | **加密同步** | AES-256-GCM + Argon2id 加密备份；支持本地文件、WebDAV、GitHub Gist |
 | **冲突合并** | 保留本机 / 采用远端 / 逐字段合并三种策略；同步内容不包含密码和私钥 |
-| **AI 助手** | OpenAI 兼容接口、多供应商、流式输出、连接测试；密钥存 Windows 凭据管理器 |
+| **AI 助手** | 独立 AI 助手页面（对话列表 / 模型切换）与终端右侧 Agent 共享同一份对话、流式输出、多供应商与连接测试；密钥存 Windows 凭据管理器 |
+| **快捷指令与片段** | 快捷指令、历史命令、片段真实入库与执行；片段支持变量替换与多行文本；主机收藏、复制 SSH 命令、复制主机信息、复制为新主机、移动到分组 |
 | **Docker** | 通过 SSH 执行 `docker ps`，启动 / 停止 / 重启容器，查看日志，危险操作二次确认 |
 | **远程监控** | Linux `/proc` 读取 CPU、内存、负载、磁盘、网络、运行时长；主机信息卡展示真实内核与 CPU 型号 |
 | **原生体验** | 无边框圆角窗口、系统托盘、关闭到托盘、开机启动、单实例、窗口状态恢复、自动更新检查 |
@@ -125,10 +131,10 @@ pnpm tauri build
 输出：
 
 ```text
-src-tauri/target/release/bundle/nsis/Charon_0.7.9_x64-setup.exe
+src-tauri/target/release/bundle/nsis/Charon_0.8.6_x64-setup.exe
 ```
 
-安装包也可以从 [GitHub Releases](https://github.com/JayLinton/Charon/releases/tag/v0.7.9) 获取。
+安装包也可以从 [GitHub Releases](https://github.com/JayLinton/Charon/releases/tag/v0.8.6) 获取。
 
 ### 第一次连接
 
@@ -211,6 +217,9 @@ pnpm version:patch   # 或 version:minor / version:major
 - [x] AI 流式对话、Docker、真实监控
 - [x] 托盘、开机启动、自动更新检查
 - [x] 多级跳板机覆盖 SFTP / 转发 / 监控 / Docker
+- [x] 快捷指令 / 片段 / 历史命令 / 主机收藏与右键真实业务
+- [x] 13 套终端主题、跟随软件主题与终端字体 / 行为设置
+- [x] 独立 AI 助手页面与终端右侧 Agent 共享对话
 - [ ] SOCKS5 认证、转发端口范围与更细粒度权限
 - [ ] 性能、可访问性与长期稳定性打磨
 - [ ] 正式代码签名与发布通道

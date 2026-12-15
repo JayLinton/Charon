@@ -1,6 +1,6 @@
 [package]
 name = "charon"
-version = "0.7.9"
+version = "0.8.6"
 description = "Charon desktop SSH client"
 authors = ["Charon"]
 edition = "2021"

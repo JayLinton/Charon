@@ -167,6 +167,7 @@ pub fn open(path: &Path) -> Result<Connection, String> {
     conn.pragma_update(None, "journal_mode", "WAL")
         .map_err(|e| e.to_string())?;
     migrate(&conn)?;
+    crate::p0::migrate(&conn)?;
     backup_once(&conn, path);
     Ok(conn)
 }

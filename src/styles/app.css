@@ -9,6 +9,8 @@ body,
 
 body {
   overflow: hidden;
+  padding: 12px;
+  box-sizing: border-box;
 }
 
 /* The prototype draws a floating 1440x900 mock window. On desktop the OS
@@ -17,23 +19,34 @@ body {
   position: static !important;
   inset: auto !important;
   display: block !important;
+  width: 100% !important;
+  height: 100% !important;
   padding: 0 !important;
   background: transparent !important;
 }
 
 .win {
-  width: 100vw !important;
-  height: 100vh !important;
+  width: 100% !important;
+  height: 100% !important;
   border: 0 !important;
   border-radius: 12px !important;
-  box-shadow: none !important;
+  /* Painter inside the transparent native margin; native DWM shadow would
+     paint over the rounded corners on Windows 10. */
+  box-shadow:
+    0 4px 16px rgba(0, 0, 0, 0.38),
+    0 1px 4px rgba(0, 0, 0, 0.25) !important;
   transform: none !important;
 }
 
 /* Maximized windows should use the full screen edge-to-edge. */
+body.maximized {
+  padding: 0;
+}
+
 body.maximized .win {
   border: 0 !important;
   border-radius: 0 !important;
+  box-shadow: none !important;
 }
 
 /* Keep layout stable while native window controls are used. */

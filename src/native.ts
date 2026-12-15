@@ -253,6 +253,13 @@ export async function sshConnect(
   if (!isTauri()) {
     return { status: "error", message: "SSH 仅在桌面端可用" };
   }
+  let shell: string | null = null;
+  try {
+    const prefs = JSON.parse(localStorage.getItem("charon.term.prefs") || "{}");
+    shell = ["zsh", "bash", "fish"].includes(prefs?.defaultShell) ? prefs.defaultShell : null;
+  } catch {
+    shell = null;
+  }
   return invoke<SshConnectResult>("ssh_connect", {
     hostId,
     password,
@@ -261,6 +268,7 @@ export async function sshConnect(
     jumpHostId: jumpHostId || null,
     cols,
     rows,
+    shell,
   });
 }
 
@@ -573,6 +581,31 @@ export async function onSshStatus(
 export async function saveHostSecret(hostId: string, secret: string): Promise<void> {
   if (!isTauri()) return;
   await invoke("save_host_secret", { hostId, secret });
+}
+
+export async function getRevealPasswordEnabled(): Promise<boolean> {
+  if (!isTauri()) return false;
+  return invoke<boolean>("get_reveal_password_enabled");
+}
+
+export async function setRevealPasswordEnabled(enabled: boolean): Promise<void> {
+  if (!isTauri()) return;
+  await invoke("set_reveal_password_enabled", { enabled });
+}
+
+export async function getConfirmDangerousEnabled(): Promise<boolean> {
+  if (!isTauri()) return true;
+  return invoke<boolean>("get_confirm_dangerous_enabled");
+}
+
+export async function setConfirmDangerousEnabled(enabled: boolean): Promise<void> {
+  if (!isTauri()) return;
+  await invoke("set_confirm_dangerous_enabled", { enabled });
+}
+
+export async function getHostPassword(id: string): Promise<string> {
+  if (!isTauri()) return "";
+  return invoke<string>("get_host_password", { id });
 }
 
 export interface SyncHost {
@@ -933,4 +966,118 @@ export async function saveAudit(payload: AuditPayload): Promise<string | null> {
   anchor.remove();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
   return "download";
+}
+
+export interface QuickCommandRecord {
+  id: string;
+  name: string;
+  command: string;
+  tag: string;
+  updatedAt: string;
+}
+
+export interface QuickCommandInput {
+  name: string;
+  command: string;
+  tag?: string;
+}
+
+export interface SnippetRecord {
+  id: string;
+  name: string;
+  body: string;
+  scope: string;
+  variables: string[];
+  revision: string;
+  updatedAt: string;
+}
+
+export interface SnippetInput {
+  name: string;
+  body: string;
+  scope?: string;
+}
+
+export interface CommandHistoryRecord {
+  id: string;
+  command: string;
+  hostId: string;
+  hostName: string;
+  createdAt: string;
+}
+
+function requireDesktopP0(action: string) {
+  if (!isTauri()) throw new Error(`${action}仅在桌面端可用`);
+}
+
+export async function listQuickCommands(): Promise<QuickCommandRecord[]> {
+  if (!isTauri()) return [];
+  return invoke<QuickCommandRecord[]>("list_quick_commands");
+}
+
+export async function createQuickCommand(input: QuickCommandInput): Promise<QuickCommandRecord> {
+  requireDesktopP0("快捷命令");
+  return invoke<QuickCommandRecord>("create_quick_command", { input });
+}
+
+export async function updateQuickCommand(
+  id: string,
+  input: QuickCommandInput,
+): Promise<QuickCommandRecord> {
+  requireDesktopP0("快捷命令");
+  return invoke<QuickCommandRecord>("update_quick_command", { id, input });
+}
+
+export async function deleteQuickCommand(id: string): Promise<void> {
+  requireDesktopP0("快捷命令");
+  await invoke("delete_quick_command", { id });
+}
+
+export async function listSnippets(): Promise<SnippetRecord[]> {
+  if (!isTauri()) return [];
+  return invoke<SnippetRecord[]>("list_snippets");
+}
+
+export async function createSnippet(input: SnippetInput): Promise<SnippetRecord> {
+  requireDesktopP0("片段");
+  return invoke<SnippetRecord>("create_snippet", { input });
+}
+
+export async function updateSnippet(id: string, input: SnippetInput): Promise<SnippetRecord> {
+  requireDesktopP0("片段");
+  return invoke<SnippetRecord>("update_snippet", { id, input });
+}
+
+export async function deleteSnippet(id: string): Promise<void> {
+  requireDesktopP0("片段");
+  await invoke("delete_snippet", { id });
+}
+
+export async function listCommandHistory(limit = 30): Promise<CommandHistoryRecord[]> {
+  if (!isTauri()) return [];
+  return invoke<CommandHistoryRecord[]>("list_command_history", { limit });
+}
+
+export async function addCommandHistory(
+  command: string,
+  hostId: string,
+  hostName: string,
+): Promise<CommandHistoryRecord> {
+  requireDesktopP0("命令历史");
+  return invoke<CommandHistoryRecord>("add_command_history", { command, hostId, hostName });
+}
+
+export async function clearCommandHistory(): Promise<void> {
+  requireDesktopP0("命令历史");
+  await invoke("clear_command_history");
+}
+
+export async function listHostFavorites(): Promise<string[]> {
+  if (!isTauri()) return [];
+  return invoke<string[]>("list_host_favorites");
+}
+
+export async function setHostFavorite(hostId: string, favorite: boolean): Promise<void> {
+  requireDesktopP0("收藏主机");
+  await invoke("set_host_favorite", { hostId, favorite });
 }

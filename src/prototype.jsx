@@ -3,6 +3,7 @@ import React from "react";
 import { createPortal } from "react-dom";
 import * as Lucide from "lucide-react";
 import XtermSession from "./XtermSession";
+import { TERM_THEMES, getTermTheme } from "./termThemes";
 import { APP_VERSION } from "./version";
 import { initSshBus } from "./sshBus";
 import { auditSnapshot, recordAudit, startAudit, stopAudit } from "./audit";
@@ -58,9 +59,15 @@ import {
   onSshStatus,
   onWindowMaximized,
   openLocalShell,
+  openExternal,
   pickKeyFile,
   saveAudit,
   saveHostSecret,
+  getRevealPasswordEnabled,
+  setRevealPasswordEnabled,
+  getConfirmDangerousEnabled,
+  setConfirmDangerousEnabled,
+  getHostPassword,
   sftpCancel,
   sftpDownload,
   sftpList,
@@ -95,6 +102,19 @@ import {
   syncWebdavUpload,
   toggleMaximizeWindow,
   updateHost,
+  listQuickCommands,
+  createQuickCommand,
+  updateQuickCommand,
+  deleteQuickCommand,
+  listSnippets,
+  createSnippet,
+  updateSnippet,
+  deleteSnippet,
+  listCommandHistory,
+  addCommandHistory,
+  clearCommandHistory,
+  listHostFavorites,
+  setHostFavorite,
 } from "./native";
 
 const {useState,useEffect,useId,useRef} = React;
@@ -197,11 +217,13 @@ const EN={
  '导入配置':'Import config','导出配置':'Export config',
  '导入时只合并当前版本支持的字段，未知字段会被忽略并记录在日志中。':'Only fields supported by this version are merged; unknown fields are ignored and logged.',
  '默认 Shell':'Default shell','新会话使用的登录 shell':'Login shell for new sessions',
+ '新建 SSH 会话时使用；远端不存在则回退默认 shell':'Used for new SSH sessions; falls back to the remote default when unavailable',
+ '跟随远端':'Follow remote',
  '光标样式':'Cursor style','终端内光标外观':'How the caret looks inside the terminal',
  '竖线':'Bar','方块':'Block','下划线':'Underline',
  '字号':'Font size','终端内文字大小':'Text size inside the terminal',
  '滚动缓冲':'Scrollback','单个会话保留的历史行数':'History lines kept per session',
- '1 万行':'10k lines','5 万行':'50k lines','不限':'Unlimited',
+ '1 万行':'10k lines','5 万行':'50k lines','10 万行':'100k lines','不限':'Unlimited',
  '选中即复制':'Copy on select','松开鼠标即复制选中内容':'Copies the selection when you release the mouse',
  '终端响铃':'Terminal bell','收到 BEL 字符时提醒':'Alerts on BEL characters',
  '主题':'Theme','终端配色方案':'Terminal color scheme',
@@ -209,9 +231,20 @@ const EN={
  '字重':'Font weight','文字粗细，影响等宽字体的笔画':'Text weight; changes the stroke of the monospace font',
  '行高':'Line height','行间距倍率':'Multiplier for spacing between lines',
  '光标闪烁':'Blinking cursor','光标以 1 秒周期闪烁':'The cursor blinks once per second',
+ '跟随软件主题':'Follow app theme','开启后终端配色随软件浅色/深色切换':'Switch the terminal palette with the app light/dark theme',
+ '终端主题':'Terminal theme','关闭跟随后使用的固定配色方案':'Palette used when follow-app-theme is off',
  '粘贴多行时确认':'Confirm multi-line paste','粘贴内容包含换行时先提示':'Asks first when the pasted text contains line breaks',
+ '粘贴多行内容':'Paste multiple lines','行':'lines',
  '保留末尾空行':'Keep trailing blank line','输出结束时不在窗口底部留出空白行':'Leaves no blank line at the bottom when output ends',
  '滚动缓冲与字体设置只影响新会话；已打开的会话保持原设置。':'Scrollback and font settings only affect new sessions; open sessions keep their own.',
+ '字体、字重、字号、行高与光标会实时应用到已打开的终端。':'Font, weight, size, line height and cursor apply live to open terminals.',
+ '当前环境无法读取本机字体，可直接输入字体名':'This environment cannot list installed fonts; type a family name instead',
+ '读取本机字体失败，可直接输入字体名':'Could not read installed fonts; type a family name instead',
+ '实时预览':'Live preview',
+ '搜索字体，回车使用输入值':'Search fonts; press Enter to use the typed name',
+ '使用':'Use',
+ '正在读取本机字体…':'Loading installed fonts…',
+ '没有匹配的字体':'No matching fonts',
  '收起侧边栏':'Collapse sidebar','展开侧边栏':'Expand sidebar',
  '已同步':'Synced','未配置':'Not configured','未配置云同步':'Cloud sync not configured',
  '最近同步':'Last sync','2 分钟前':'2 min ago','已开启':'On',
@@ -224,6 +257,11 @@ const EN={
  '设置备份密码':'Set backup password','备份密码':'Backup password','至少 6 个字符':'At least 6 characters',
  '确认密码':'Confirm password','密码仅用于本次加密/解密，不会写入数据库或日志；备份不包含登录密码和私钥内容。':'The password is used only for this encryption and is never stored; backups contain no login passwords or private keys.',
  '备份密码至少需要 6 个字符':'Backup password must be at least 6 characters','两次输入的密码不一致':'Passwords do not match',
+'暂无传输任务':'No transfers yet','在 SFTP 中上传或下载文件后显示在这里':'Upload or download files in SFTP and they will appear here',
+'已配置':'Configured','读取中…':'Loading…','正在读取同步配置…':'Reading sync settings…',
+'云同步已关闭，主机与密钥仅保存在本机。':'Cloud sync is off; hosts and keys stay on this device.',
+'同步密码':'Sync password','同步中…':'Syncing…','同步':'Sync','输入同步密码后上传加密仓库':'Enter the sync password to upload the encrypted vault',
+'关闭浮层':'Close',
  'WebDAV 配置':'WebDAV settings','保存中…':'Saving…','服务器地址':'Server URL','用户名':'Username',
  '留空则不修改':'Leave blank to keep','备份文件路径':'Backup file path',
  'WebDAV 密码保存在 Windows 凭据管理器；备份文件在本机加密后上传。':'The WebDAV password is stored in Windows Credential Manager; the vault is encrypted locally before upload.',
@@ -237,6 +275,10 @@ const EN={
  '自动锁定':'Auto-lock','离开应用后清空内存中的密钥':'Clears in-memory keys when you leave the app',
  '离开即锁':'On leave','5 分钟':'5 minutes','15 分钟':'15 minutes','30 分钟':'30 minutes',
  '危险操作确认':'Confirm destructive actions','删除主机、清空历史前二次确认':'Asks twice before deleting hosts or clearing history',
+ '查看已保存的密码':'Reveal saved passwords','编辑已有主机时，允许点击密码框的眼睛图标查看凭据管理器中的密码':'When editing a host, allow the eye icon in the password field to reveal the password stored in Credential Manager',
+ '请先在设置 → 安全中开启「查看已保存的密码」':'Enable "Reveal saved passwords" in Settings → Security first',
+ '显示密码':'Show password','隐藏密码':'Hide password','需在设置中开启查看已保存的密码':'Enable viewing saved passwords in Settings',
+ '该主机未使用密码认证':'This host does not use password authentication','该主机没有保存密码':'No saved password for this host',
  '主密码':'Master password','Argon2id 派生，永不离开本机':'Derived with Argon2id; never leaves this device','修改':'Change',
  '本机密钥':'Local keys','只存在本机，不参与同步':'Stored locally; never synced','查看':'View',
  '自动锁定后重新进入需要输入主密码；正在运行的终端不会被中断。':'Re-entering after auto-lock asks for the master password; running terminals keep going.',
@@ -266,14 +308,19 @@ const EN={
  '上传快照':'Upload snapshot','加密并上传当前主机、设置、笔记和命令片段':'Encrypts and uploads hosts, settings, notes and snippets',
  '上传会覆盖云端最新快照，历史备份按版本号保留。':'Uploading replaces the latest cloud snapshot; older backups are kept by version.',
  '检查更新':'Check for updates','打开日志目录':'Open log folder','charon.log，包含启动与异常记录':'charon.log with startup and error records','开源许可':'Open-source licenses','帮助与反馈':'Help & feedback',
+ '项目源码、版本发布与问题反馈':'Source code, releases and issue tracking','创建 GitHub Issue，反馈问题或建议':'Open a GitHub Issue to report a problem or share feedback',
  '文档、快捷键表与问题反馈':'Docs, shortcut sheet and issue tracker','打开':'Open','数据目录':'Data folder',
  'Charon 使用本地优先架构，主机与密钥默认不离开本机。':'Charon is local-first: hosts and keys never leave this device by default.',
  '监控':'Monitor','概览':'Overview','进程':'Processes','网络':'Network','主机信息':'Host info',
- 'Agent':'Agent','AI 助手':'AI assistant','重新生成':'Regenerate','导出对话':'Export chat',
+ 'Agent':'Agent','AI助手':'AI Assistant','AI 助手':'AI assistant','删除对话':'Delete chat','重新生成':'Regenerate','导出对话':'Export chat',
  '历史记录':'History','新对话':'New chat','添加附件':'Add attachment','发送':'Send','未选择模型':'No model','确认':'Confirm',
  '配置模型':'Configure model','模型':'Model','AI 服务配置':'AI service settings','API Key 保存在 Windows 凭据管理器；请求直接从本机发送到所填服务地址。':'The API key is stored in Windows Credential Manager; requests go directly from this device to the configured endpoint.',
  '询问服务器相关问题、执行命令或获取配置帮助。':'Ask about this server, run commands or get configuration help.',
  '向 Charon Agent 发送消息 - @ 引用上下文，/ 使用命令':'Message Charon Agent - @ to reference context, / for commands',
+ '与右侧终端 Agent 共享同一份对话':'Shares the same conversation as the terminal Agent panel',
+ '新对话':'New chat','开始和 Charon Agent 对话':'Start a conversation with Charon Agent',
+ '向 Charon Agent 提问，或从下面的建议开始':'Ask Charon Agent anything, or start with a suggestion below',
+ 'Enter 发送 · Shift+Enter 换行':'Enter to send · Shift+Enter for a new line',
  '模型、密钥与对话行为':'Model, credentials and conversation behavior',
  '提供商':'Providers','添加提供商':'Add provider','尚未添加提供商':'No provider yet',
  '添加模型服务商后即可在 Charon Agent 中使用':'Add a model provider to use it with Charon Agent',
@@ -300,6 +347,14 @@ const EN={
  '快捷指令':'Quick commands','推送到当前会话':'Send to this session','已执行':'Sent',
  '历史命令':'Command history','已保存':'Saved','最近执行':'Recent commands','今天':'Today','昨天':'Yesterday','更早':'Earlier',
  '条 · 点击运行':'saved · click to run',
+ '还没有快捷命令':'No quick commands yet','还没有命令历史':'No command history yet',
+ '还没有片段':'No snippets yet','个片段 · 本地保存':'snippets · stored locally',
+ '未分类':'Uncategorized','未指定范围':'No scope','无需变量':'No variables','该片段无需变量，将直接发送到当前会话。':'This snippet has no variables and will be sent to the current session.',
+ '新建快捷命令':'New quick command','编辑快捷命令':'Edit quick command','新建片段':'New snippet','编辑片段':'Edit snippet','运行片段':'Run snippet',
+ '名称':'Name','标签':'Tag','命令':'Command','使用范围':'Scope','片段内容':'Snippet body','运行':'Run','刷新':'Refresh',
+ '保存中…':'Saving…','发送中…':'Sending…','请填写变量':'Fill in variable','例如：查看 nginx 状态':'e.g. Check nginx status','例如：systemd':'e.g. systemd','要发送到当前会话的命令':'Command to send to the current session','例如：deploy-no-downtime':'e.g. deploy-no-downtime','例如：生产':'e.g. Production','支持 {{host}}、{{env}} 等变量，运行时填写':'Supports {{host}}, {{env}}, etc.; fill them at run time',
+ '请先打开一个终端会话':'Open a terminal session first','收藏主机':'Favorite host','取消收藏':'Remove from favorites',
+ '已收藏':'Added to favorites','已取消收藏':'Removed from favorites','已移动':'Moved','主机信息已复制':'Host info copied','已复制为新主机':'Duplicated as a new host',
  '使用已保存的凭据':'Use saved credentials','口令已存入钥匙串':'passphrase stored in Keychain',
  '调整连接参数':'Adjust connection','传输队列':'Transfers','打开 SFTP':'Open SFTP',
  '在终端中查找':'Find in terminal','上一个':'Previous','下一个':'Next','查找':'Find',
@@ -314,7 +369,7 @@ const EN={
  '已推送':'pushed','逐字段合并':'Merge fields','应用并同步':'Apply and sync','较新':'Newer',
  '检测到 1 个连接错误':'1 connection error detected','诊断':'Diagnose','诊断这个错误':'Diagnose this error',
  '正在生成':'Generating','停止':'Stop','字段':'Field','取消':'Cancel',
- '为什么 nginx 返回 502？':'Why does nginx return 502?','检查磁盘占用':'Check disk usage','生成 systemd unit':'Generate a systemd unit',
+ '为什么 nginx 返回 502？':'Why does nginx return 502?','检查磁盘占用':'Check disk usage','生成 systemd unit':'Generate a systemd unit','解释一条报错日志':'Explain an error log',
  '选择主机':'Select host','未连接':'Not connected','刷新':'Refresh','正在读取远端目录…':'Reading remote directory…',
  '此目录为空':'This directory is empty','请选择主机':'Select a host','连接失败':'Connection failed',
  '新建文件夹':'New folder','重命名':'Rename','名称':'Name','输入名称':'Enter a name','确定':'OK',
@@ -563,10 +618,139 @@ const I={
   dots:ic(['Ellipsis','MoreHorizontal'],16,2),
 };
 
+/* ══ 顶栏浮层 ══════════════════════════════════════ */
+function XferPop({items,onClose,onCancel,onClear,onOpenSftp}){
+  const t=useT();
+  const active=items.filter(x=>x.state==='queued'||x.state==='running').length;
+  const done=items.filter(x=>x.state==='done').length;
+  const finished=items.filter(x=>x.state==='done'||x.state==='canceled'||x.state==='error').length;
+  const fmtSize=n=>!n?'0 B':n<1024?`${n} B`:n<1048576?`${(n/1024).toFixed(1)} KB`:n<1073741824?`${(n/1048576).toFixed(1)} MB`:`${(n/1073741824).toFixed(2)} GB`;
+  const label=x=>x.state==='queued'?t('等待中'):x.state==='running'?t('传输中'):x.state==='done'?t('已完成'):x.state==='canceled'?t('已取消'):t('失败');
+  return <div className="xfer-pop" role="dialog">
+    <div className="xfer-h">
+      <span className="k">{t('传输队列')}</span>
+      <span className="s">{active?`${active} ${t('传输中')}`:items.length?`${done}/${items.length}`:''}</span>
+      <span className="sp"/>
+      <button onClick={onClose} title={t('关闭浮层')}><Ic n="X" size={12} sw={2}/></button>
+    </div>
+    <div className="xfer-list">
+      {!items.length&&<div className="xfer-empty">
+        <div>{t('暂无传输任务')}</div>
+        <div>{t('在 SFTP 中上传或下载文件后显示在这里')}</div>
+      </div>}
+      {[...items].reverse().map(item=>{
+        const pct=item.state==='done'?100:item.total?Math.min(99,Math.round((item.transferred||0)/item.total*100)):(item.state==='running'?0:0);
+        const canCancel=item.state==='running'||item.state==='queued';
+        return <div className="xf-row" key={item.id}>
+          <span className={'ic '+(item.kind==='upload'?'up':'down')}>{item.kind==='upload'?<Ic n="Upload" size={13} sw={1.9}/>:<Ic n="Download" size={13} sw={1.9}/>}</span>
+          <div className="xf-main">
+            <div className="xf-top"><span className="n" title={item.name}>{item.name}</span><span className="pc">{item.state==='running'?`${pct}%`:item.total?fmtSize(item.total):''}</span></div>
+            <div className="bar"><i style={{width:pct+'%'}}/></div>
+            <div className="xf-sub">
+              <span className={'xf-state '+item.state}>{label(item)}</span>
+              <span>{item.total?`${fmtSize(item.transferred||0)} / ${fmtSize(item.total)}`:item.error||''}</span>
+            </div>
+          </div>
+          {canCancel?<button className="xf-x" onClick={()=>onCancel&&onCancel(item.id)} title={t('取消')}>{t('取消')}</button>:<span className="xf-x"/>}
+        </div>;
+      })}
+    </div>
+    <div className="xfer-foot">
+      <button className="sp-btn" onClick={onClear} disabled={!finished}>{t('清除已完成')}</button>
+      <button className="sp-btn primary" onClick={()=>{onClose();onOpenSftp&&onOpenSftp();}}>{t('打开 SFTP')}</button>
+    </div>
+  </div>;
+}
+
+function SyncPop({syncProv,onOpenSync,onClose}){
+  const t=useT();
+  const lang=useLang();
+  const [dav,setDav]=useState(null);
+  const [gist,setGist]=useState(null);
+  const [loading,setLoading]=useState(true);
+  const [askPwd,setAskPwd]=useState(false);
+  const [pwd,setPwd]=useState('');
+  const [busy,setBusy]=useState(false);
+  const [err,setErr]=useState('');
+  const [msg,setMsg]=useState('');
+  const refresh=async()=>{
+    try{
+      const [d,g]=await Promise.all([syncWebdavStatus(),syncGistStatus()]);
+      setDav(d);setGist(g);
+    }catch(e){setErr(String(e&&e.message?e.message:e));}
+    finally{setLoading(false);}
+  };
+  useEffect(()=>{ void refresh(); },[]);
+  const davOn=!!dav?.configured;
+  const gistOn=!!gist?.configured;
+  let pref=-1;
+  if(syncProv===0) pref=gistOn?0:(davOn?1:-1);
+  else if(syncProv===1) pref=davOn?1:(gistOn?0:-1);
+  const lastRaw=pref===0?(gist?.updatedAt||''):(pref===1?(localStorage.getItem('charon.lastSync.1')||''):'');
+  let last='—';
+  if(lastRaw){ const d=new Date(lastRaw); last=isNaN(d.getTime())?lastRaw:d.toLocaleString(lang==='en'?'en-US':'zh-CN',{month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'}); }
+  let sub='';
+  if(pref===0) sub=`GitHub Gist · ${gist?.filename||'charon-vault.charon.b64'}`;
+  else if(pref===1){
+    let host=dav?.url||'';
+    try{host=new URL(dav.url).host;}catch{}
+    sub=`WebDAV · ${host}${dav?.path||''}`;
+  }
+  const endpoint=pref===0?(gist?.gistId?`${gist.gistId.slice(0,7)}…${gist.gistId.slice(-4)}`:'—'):(pref===1?(dav?.url||'—'):'—');
+  const doSync=async()=>{
+    if(pwd.length<6){setErr(t('备份密码至少需要 6 个字符'));return;}
+    setBusy(true);setErr('');setMsg('');
+    try{
+      if(pref===0) await syncGistUpload(pwd);
+      else await syncWebdavUpload(pwd);
+      try{localStorage.setItem('charon.lastSync.'+pref,new Date().toISOString());}catch{}
+      await refresh();
+      setMsg(t('已同步'));setAskPwd(false);setPwd('');
+    }catch(e){setErr(String(e&&e.message?e.message:e));}
+    finally{setBusy(false);}
+  };
+  const off=syncProv===2;
+  return <div className="sync-pop" role="dialog">
+    <div className="sp-hd">
+      <span className="sp-t">{t('云同步')}</span>
+      <span className={'sp-st'+(!loading&&pref>=0?' on':'')}>{loading?t('读取中…'):off?t('已关闭'):pref>=0?t('已配置'):t('未配置')}</span>
+    </div>
+    {loading&&<div className="sp-sub">{t('正在读取同步配置…')}</div>}
+    {!loading&&pref>=0&&<>
+      <div className="sp-sub">{sub}</div>
+      <div className="sp-rows">
+        <div className="sp-r"><span>{t('最近同步')}</span><span className="v">{last}</span></div>
+        <div className="sp-r"><span>{pref===0?'Gist ID':t('服务地址')}</span><span className="v" title={endpoint}>{endpoint}</span></div>
+        <div className="sp-r"><span>{t('端到端加密')}</span><span className="v">{t('已开启')}</span></div>
+      </div>
+      {err&&<div className="sp-err">{err}</div>}
+      {msg&&<div className="sp-msg">{msg}</div>}
+      {askPwd?<>
+        <div className="sp-pwd">
+          <input type="password" autoFocus value={pwd} placeholder={t('同步密码')} onChange={e=>setPwd(e.target.value)}
+            onKeyDown={e=>{if(e.key==='Enter')doSync();else if(e.key==='Escape'){e.stopPropagation();setAskPwd(false);setPwd('');setErr('');}}}/>
+          <button className="sp-btn primary" disabled={busy} onClick={doSync}>{busy?t('同步中…'):t('同步')}</button>
+        </div>
+        <div className="sp-note">{t('输入同步密码后上传加密仓库')}</div>
+      </>:<div className="sp-acts">
+        <button className="sp-btn" onClick={()=>{setAskPwd(true);setErr('');setMsg('');}}>{t('立即同步')}</button>
+        <button className="sp-btn primary" onClick={()=>{onClose();onOpenSync&&onOpenSync();}}>{t('云同步设置')}</button>
+      </div>}
+    </>}
+    {!loading&&pref<0&&<>
+      <div className="sp-sub">{off?t('云同步已关闭，主机与密钥仅保存在本机。'):t('尚未配置云同步，主机与密钥仅保存在本机。')}</div>
+      {err&&<div className="sp-err">{err}</div>}
+      <div className="sp-acts">
+        <button className="sp-btn primary" onClick={()=>{onClose();onOpenSync&&onOpenSync();}}>{t('配置云同步')}</button>
+      </div>
+    </>}
+  </div>;
+}
+
 /* ══ 顶栏 ══════════════════════════════════════════ */
-function Topbar({tabs,active,onTab,onClose,onNew,theme,onTheme,side,onToggleSide,syncProv,onOpenSync,onAI,aiOpen,
+function Topbar({tabs,active,onTab,onClose,onNew,theme,onTheme,side,onToggleSide,syncProv,onOpenSync,
   offline=[],rec,onReconnect,onDuplicate,onCloseOthers,onCloseAll,onReorder,onOpenSftp,onRequestClose,
-  onLocalShell,onSavedHosts,onDirect}){
+  onLocalShell,onSavedHosts,onDirect,transferQueue=[],onCancelTransfer,onClearTransfers}){
   const t=useT();
   const [pop,setPop]=useState(false);
   const [addOpen,setAddOpen]=useState(false);
@@ -595,7 +779,7 @@ function Topbar({tabs,active,onTab,onClose,onNew,theme,onTheme,side,onToggleSide
     window.addEventListener('keydown',h);return ()=>window.removeEventListener('keydown',h);
   },[]);
   const label=id=>id==='sftp-nas'?'sftp · nas.local':(byId(id)?.name||id);
-  const on=syncProv!==2;
+  const activeX=transferQueue.filter(x=>x.state==='queued'||x.state==='running').length;
   const [maxed,setMaxed]=useState(false);
   useEffect(()=>{
     let alive=true;
@@ -632,7 +816,7 @@ function Topbar({tabs,active,onTab,onClose,onNew,theme,onTheme,side,onToggleSide
           <Ic n="PanelLeft" size={17} sw={1.7}/>
         </button>
       </div>
-      <div className="tabs" ref={tabsRef} onWheel={onTabsWheel}>
+      <div className={'tabs'+(addOpen?' add-open':'')} ref={tabsRef} onWheel={onTabsWheel}>
         {tabs.map(id=>{
           const base=id.split('~')[0];
           const h=byId(base);
@@ -652,8 +836,7 @@ function Topbar({tabs,active,onTab,onClose,onNew,theme,onTheme,side,onToggleSide
             <span className="x" onClick={e=>{e.stopPropagation();onClose(id)}}>{I.x}</span>
           </button>
         )})}
-      </div>
-      <div className="tab-add-wrap">
+        {tabs.length>0&&<div className="tab-add-wrap">
           <button className={'tab-add'+(addOpen?' on':'')} onClick={()=>setAddOpen(v=>!v)} title={t('新建会话')}>{I.plus}</button>
           {addOpen&&<>
             <div className="pop-scrim" onClick={()=>setAddOpen(false)}/>
@@ -673,68 +856,25 @@ function Topbar({tabs,active,onTab,onClose,onNew,theme,onTheme,side,onToggleSide
               </button>
             </div>
           </>}
-        </div>
+        </div>}
+      </div>
       <div className="tb-r">
         <div className="xfer-wrap">
           <button className={'icon-btn'+(xpop?' on':'')} onClick={()=>setXpop(v=>!v)}
             title={t('传输队列')} aria-label={t('传输队列')}>
             <Ic n={['ArrowDownUp','ArrowUpDown']} size={17} sw={1.8}/>
-            <span className="xfer-badge">2</span>
+            {activeX>0&&<span className="xfer-badge">{activeX>9?'9+':activeX}</span>}
           </button>
           {xpop&&<>
             <div className="pop-scrim" onClick={()=>setXpop(false)}/>
-            <div className="xfer-pop" role="dialog">
-              <div className="xfer-h">
-                <span className="k">{t('传输队列')}</span>
-                <span className="s">2 · 4.8 MB/s</span>
-                <span className="sp"/>
-                <button onClick={()=>setXpop(false)} title={t('关闭')}><Ic n="X" size={12} sw={2}/></button>
-              </div>
-              {[['cloudops-admin-panel.tar.gz','68%','12.4 MB',true],
-                ['results-2026-12-02.zip','92%','4.1 MB',false]].map(([n,pc,sz,up])=>(
-                <div className="xrow" key={n}>
-                  <span className="ic">{up?<Ic n="Upload" size={12} sw={1.9}/>:<Ic n="Download" size={12} sw={1.9}/>}</span>
-                  <span className="n">{n}</span>
-                  <span className="bar"><i style={{width:pc}}/></span>
-                  <span className="pc">{sz}</span>
-                </div>
-              ))}
-              <div className="xfer-f">
-                <button className="sp-btn primary" onClick={()=>{setXpop(false);onOpenSftp&&onOpenSftp();}}>
-                  {t('打开 SFTP')}
-                </button>
-              </div>
-            </div>
+            <XferPop items={transferQueue} onClose={()=>setXpop(false)} onCancel={onCancelTransfer} onClear={onClearTransfers} onOpenSftp={onOpenSftp}/>
           </>}
         </div>
-        <button className={'icon-btn'+(aiOpen?' on':'')} onClick={onAI} title={'Charon Agent'}>{I.ai}</button>
         <div className="sync-wrap">
-          <button className={'icon-btn'+(pop?' on':'')} onClick={()=>setPop(p=>!p)} title={on?t('已同步'):t('未配置云同步')}>{I.cloud}</button>
+          <button className={'icon-btn'+(pop?' on':'')} onClick={()=>setPop(p=>!p)} title={t('云同步')}>{I.cloud}</button>
           {pop&&<>
             <div className="pop-scrim" onClick={()=>setPop(false)}/>
-            <div className="sync-pop" role="dialog">
-              <div className="sp-hd">
-                <span className="sp-t">{t('云同步')}</span>
-                <span className={'sp-st'+(on?' on':'')}>{on?t('已同步'):t('未配置')}</span>
-              </div>
-              {on?<>
-                <div className="sp-sub">{syncProv===0?'GitHub Gist · Charon/config':'WebDAV · Charon/sync'}</div>
-                <div className="sp-rows">
-                  <div className="sp-r"><span>{t('最近同步')}</span><span className="v">{t('2 分钟前')}</span></div>
-                  <div className="sp-r"><span>{syncProv===0?'Gist ID':t('服务地址')}</span><span className="v">{syncProv===0?'9f2c…a41':'dav.charon.studio'}</span></div>
-                  <div className="sp-r"><span>{t('端到端加密')}</span><span className="v">{t('已开启')}</span></div>
-                </div>
-                <div className="sp-acts">
-                  <button className="sp-btn" onClick={()=>setPop(false)}>{t('立即同步')}</button>
-                  <button className="sp-btn primary" onClick={openSync}>{t('云同步设置')}</button>
-                </div>
-              </>:<>
-                <div className="sp-sub">{t('尚未配置云同步，主机与密钥仅保存在本机。')}</div>
-                <div className="sp-acts">
-                  <button className="sp-btn primary" onClick={openSync}>{t('配置云同步')}</button>
-                </div>
-              </>}
-            </div>
+            <SyncPop syncProv={syncProv} onOpenSync={onOpenSync} onClose={()=>setPop(false)}/>
           </>}
         </div>
         <button className="icon-btn" onClick={onTheme} title={theme==='dark'?t('切换到浅色'):t('切换到深色')}>
@@ -784,6 +924,7 @@ const NAV=[
     ['snippets','片段',I.snip],
     ['cmds','快捷命令',I.cmd],
     ['keys','密钥',I.key],
+    ['agent','AI助手',I.ai],
     ['logs','日志',I.log],
     ['search','搜索',I.search],
   ]],
@@ -1195,7 +1336,268 @@ function AIRich({text}){
   })}</>;
 }
 
-function Monitor({h,onInfo,pane,setPane,onAISettings,termContext}){
+const AGENT_CHAT_KEY='charon.agent.chats';
+const AGENT_CHAT={convs:null,activeId:'',stream:false,req:'',reqConv:'',bound:false,subs:new Set()};
+const agentChatId=()=>'c-'+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,6);
+const agentChatTitle=text=>{const s=String(text||'').replace(/\s+/g,' ').trim();return s?(s.length>28?s.slice(0,28)+'…':s):'新对话';};
+function agentChatEnsure(){
+  if(Array.isArray(AGENT_CHAT.convs)&&AGENT_CHAT.convs.length){
+    if(!AGENT_CHAT.convs.some(c=>c.id===AGENT_CHAT.activeId))AGENT_CHAT.activeId=AGENT_CHAT.convs[0].id;
+    return;
+  }
+  let convs=[];let active='';
+  try{
+    const raw=JSON.parse(localStorage.getItem(AGENT_CHAT_KEY)||'null');
+    if(raw&&Array.isArray(raw.convs)){
+      convs=raw.convs.filter(c=>c&&c.id&&Array.isArray(c.msgs)).map(c=>({id:String(c.id),title:String(c.title||'新对话'),msgs:c.msgs,at:Number(c.at)||Date.now()}));
+      active=String(raw.activeId||'');
+    }
+  }catch{}
+  if(!convs.length)convs=[{id:agentChatId(),title:'新对话',msgs:[],at:Date.now()}];
+  if(!convs.some(c=>c.id===active))active=convs[0].id;
+  AGENT_CHAT.convs=convs;AGENT_CHAT.activeId=active;
+}
+function agentChatActive(){
+  agentChatEnsure();
+  return AGENT_CHAT.convs.find(c=>c.id===AGENT_CHAT.activeId)||AGENT_CHAT.convs[0];
+}
+function agentChatPersist(){
+  try{localStorage.setItem(AGENT_CHAT_KEY,JSON.stringify({convs:AGENT_CHAT.convs,activeId:AGENT_CHAT.activeId}));}catch{}
+}
+function agentChatSet(patch){
+  agentChatEnsure();
+  Object.assign(AGENT_CHAT,patch);
+  if('convs' in patch||'activeId' in patch)agentChatPersist();
+  AGENT_CHAT.subs.forEach(fn=>{try{fn();}catch{}});
+}
+function agentConvPatch(id,fn){
+  const convs=AGENT_CHAT.convs.map(c=>c.id===id?fn(c):c);
+  agentChatSet({convs});
+}
+function agentChatBind(){
+  agentChatEnsure();
+  if(AGENT_CHAT.bound) return;
+  AGENT_CHAT.bound=true;
+  onAiChunk(e=>{
+    if(e.requestId!==AGENT_CHAT.req) return;
+    const conv=AGENT_CHAT.convs.find(c=>c.id===AGENT_CHAT.reqConv);
+    if(!conv) return;
+    const c=[...conv.msgs];const last=c[c.length-1];
+    if(last&&last.r==='a'){c[c.length-1]={...last,t:last.t+e.text};agentConvPatch(conv.id,x=>({...x,msgs:c}));}
+  });
+  onAiDone(id=>{
+    if(id!==AGENT_CHAT.req) return;
+    const conv=AGENT_CHAT.convs.find(c=>c.id===AGENT_CHAT.reqConv);
+    if(!conv) return;
+    const c=[...conv.msgs];const last=c[c.length-1];
+    if(last&&last.r==='a')c[c.length-1]={...last,s:false};
+    agentConvPatch(conv.id,x=>({...x,msgs:c}));
+    agentChatSet({stream:false});
+  });
+  onAiError(e=>{
+    if(e.requestId!==AGENT_CHAT.req) return;
+    const conv=AGENT_CHAT.convs.find(c=>c.id===AGENT_CHAT.reqConv);
+    if(!conv) return;
+    const c=[...conv.msgs];const last=c[c.length-1];
+    if(last&&last.r==='a')c[c.length-1]={...last,t:(last.t?last.t+'\n':'')+e.message,s:false};
+    agentConvPatch(conv.id,x=>({...x,msgs:c}));
+    agentChatSet({stream:false});
+  });
+}
+function useAgentChat(){
+  const [,tick]=useState(0);
+  useEffect(()=>{
+    const fn=()=>tick(v=>v+1);
+    AGENT_CHAT.subs.add(fn);
+    agentChatEnsure();
+    agentChatBind();
+    return ()=>{AGENT_CHAT.subs.delete(fn);};
+  },[]);
+  agentChatEnsure();
+  const active=agentChatActive();
+  const send=async(text,opts={})=>{
+    const body=String(text||'').trim();
+    if(!body||AGENT_CHAT.stream) return false;
+    let status;
+    try{ status=await aiStatus(); }catch{ status={configured:false}; }
+    if(!status.configured){ opts.onNeedConfig&&opts.onNeedConfig(); return false; }
+    const ctx=opts.termContext||{};
+    const context=[];
+    if(ctx.selection?.trim()) context.push(`[选中内容]\n${ctx.selection.trim()}`);
+    if(ctx.visible?.trim()) context.push(`[当前终端可见内容]\n${ctx.visible.trim()}`);
+    const payload=context.length?`${body}\n\n---\n${context.join('\n\n')}`:body;
+    const conv=agentChatActive();
+    const prior=[...conv.msgs,{r:'u',t:body}];
+    const convs=AGENT_CHAT.convs.map(c=>c.id===conv.id?{...c,title:c.title==='新对话'?agentChatTitle(body):c.title,msgs:[...prior,{r:'a',t:'',s:true}],at:Date.now()}:c);
+    agentChatSet({convs,stream:true,req:'',reqConv:conv.id});
+    try{
+      const req=await aiChat(prior.filter(m=>m.t).map((m,i)=>({role:m.r==='u'?'user':'assistant',content:m.r==='u'&&i===prior.length-1?payload:m.t})));
+      AGENT_CHAT.req=req;
+      return true;
+    }catch(e){
+      const latest=AGENT_CHAT.convs.find(c=>c.id===conv.id);
+      if(latest){
+        const c=[...latest.msgs];const last=c[c.length-1];
+        if(last&&last.r==='a')c[c.length-1]={...last,t:String(e&&e.message?e.message:e),s:false};
+        agentConvPatch(conv.id,x=>({...x,msgs:c}));
+      }
+      agentChatSet({stream:false});
+      return false;
+    }
+  };
+  const stop=()=>{
+    if(AGENT_CHAT.req) aiCancel(AGENT_CHAT.req).catch(()=>{});
+    const conv=AGENT_CHAT.convs.find(c=>c.id===AGENT_CHAT.reqConv);
+    if(conv){
+      const c=[...conv.msgs];const last=c[c.length-1];
+      if(last&&last.r==='a')c[c.length-1]={...last,s:false};
+      agentConvPatch(conv.id,x=>({...x,msgs:c}));
+    }
+    agentChatSet({stream:false});
+  };
+  const newChat=()=>{
+    if(AGENT_CHAT.stream) stop();
+    const conv={id:agentChatId(),title:'新对话',msgs:[],at:Date.now()};
+    agentChatSet({convs:[conv,...AGENT_CHAT.convs],activeId:conv.id});
+    return conv.id;
+  };
+  const selectChat=id=>{
+    if(!AGENT_CHAT.convs.some(c=>c.id===id)||id===AGENT_CHAT.activeId)return;
+    if(AGENT_CHAT.stream) stop();
+    agentChatSet({activeId:id});
+  };
+  const deleteChat=id=>{
+    if(AGENT_CHAT.stream&&AGENT_CHAT.activeId===id) stop();
+    let rest=AGENT_CHAT.convs.filter(c=>c.id!==id);
+    if(!rest.length)rest=[{id:agentChatId(),title:'新对话',msgs:[],at:Date.now()}];
+    const active=AGENT_CHAT.activeId===id?rest[0].id:AGENT_CHAT.activeId;
+    agentChatSet({convs:rest,activeId:active});
+  };
+  return {msgs:active.msgs,convs:AGENT_CHAT.convs,activeId:AGENT_CHAT.activeId,stream:AGENT_CHAT.stream,send,stop,clear:newChat,newChat,selectChat,deleteChat};
+}
+
+function AgentPage({onAISettings}){
+  const t=useT();
+  const {msgs,convs,activeId,stream,send,stop,newChat,selectChat,deleteChat}=useAgentChat();
+  const [q,setQ]=useState('');
+  const [ai,setAi]=useState({configured:false,model:''});
+  const [mm,setMm]=useState(false);
+  const scrollRef=useRef(null);
+  useEffect(()=>{ aiStatus().then(s=>setAi(s)).catch(()=>{}); },[]);
+  useEffect(()=>{
+    const refresh=()=>aiStatus().then(s=>setAi(s)).catch(()=>{});
+    window.addEventListener('charon:ai-config',refresh);
+    return ()=>window.removeEventListener('charon:ai-config',refresh);
+  },[]);
+  useEffect(()=>{
+    const el=scrollRef.current;
+    if(el) el.scrollTop=el.scrollHeight;
+  },[msgs,stream,activeId]);
+  const submit=async()=>{
+    const text=q.trim();
+    if(!text||stream) return;
+    const ok=await send(text,{onNeedConfig:onAISettings});
+    if(ok) setQ('');
+  };
+  const pickModel=async p=>{
+    setMm(false);
+    try{
+      const s=await aiSetActive(p.id);
+      setAi(s);
+      window.dispatchEvent(new Event('charon:ai-config'));
+    }catch{}
+  };
+  const suggestions=['为什么 nginx 返回 502？','检查磁盘占用','生成 systemd unit','解释一条报错日志'];
+  return <div className="agent-page">
+    <aside className="agent-side">
+      <button className="btn primary agent-new" onClick={newChat}><Ic n="Plus" size={14} sw={2.1}/>{t('新对话')}</button>
+      <div className="agent-convs">
+        {convs.map(c=>(
+          <div className={'agent-conv'+(c.id===activeId?' on':'')} key={c.id} onClick={()=>selectChat(c.id)}>
+            <Ic n="MessageSquare" size={13} sw={1.8}/>
+            <span className="agent-conv-t">{c.title==='新对话'?t('新对话'):c.title}</span>
+            {convs.length>1&&<button className="agent-conv-x" title={t('删除对话')}
+              onClick={e=>{e.stopPropagation();deleteChat(c.id);}}><Ic n="X" size={11} sw={2.2}/></button>}
+          </div>
+        ))}
+      </div>
+    </aside>
+    <div className="agent-main">
+      <div className="agent-hd">
+        <div className="agent-brand">
+          <span className="agent-orb"><Ic n="Sparkles" size={19} sw={1.8}/></span>
+          <div className="agent-title">Charon Agent</div>
+        </div>
+        <div className="agent-acts">
+          <button className="btn" onClick={()=>onAISettings&&onAISettings()}>{t('配置模型')}</button>
+        </div>
+      </div>
+      <div className="agent-thread" ref={scrollRef}>
+        {msgs.length===0
+          ? <div className="agent-welcome">
+              <div className="agent-welcome-in">
+                <span className="agent-orb big"><Ic n="Sparkles" size={24} sw={1.7}/></span>
+                <h2>{t('开始和 Charon Agent 对话')}</h2>
+                <div className="agent-sugs">
+                  {suggestions.map(s=><button key={s} onClick={()=>send(s,{onNeedConfig:onAISettings})}>{t(s)}</button>)}
+                </div>
+              </div>
+            </div>
+          : <div className="agent-msgs">
+              {msgs.map((m,i)=>(
+                <div className={'ai-msg '+m.r} key={i}>
+                  <div className="ai-ava">{m.r==='a'?<Ic n="Sparkles" size={11} sw={2}/>:<span>{t('你')}</span>}</div>
+                  <div className="ai-bub">
+                    <AIRich text={m.t}/>
+                    {m.s&&<span className="ai-cursor"/>}
+                  </div>
+                </div>
+              ))}
+            </div>}
+      </div>
+      {stream&&<div className="agent-stream">
+        <span className="ai-pulse"/><span>{t('正在生成')}</span>
+        <button onClick={stop}>{t('停止')}</button>
+      </div>}
+      <div className="agent-compose">
+        <textarea className="agent-in" value={q} rows={2}
+          placeholder={t('向 Charon Agent 发送消息 - @ 引用上下文，/ 使用命令')}
+          onChange={e=>setQ(e.target.value)}
+          onKeyDown={e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();submit();}}}/>
+        <div className="agent-compose-foot">
+          <div className="ai-mwrap">
+            <button className={'ai-chip'+(mm?' on':'')} onClick={()=>setMm(v=>!v)}>
+              <Ic n="Sparkles" size={12} sw={1.9}/><span>{ai.model||t('未选择模型')}</span><Ic n="ChevronDown" size={10} sw={2.2}/>
+            </button>
+            {mm&&<>
+              <div className="ai-scrim" onClick={()=>setMm(false)}/>
+              <div className="ai-menu agent-model-menu">
+                <div className="ai-menu-hd">{t('模型')}</div>
+                {(ai.providers||[]).map(p=>(
+                  <button key={p.id} className={'ai-mi'+(ai.activeId===p.id?' on':'')} onClick={()=>pickModel(p)}>
+                    <VLogo id={p.vendor||'custom'} size={13}/><span>{p.name} · {p.model}</span>
+                    {ai.activeId===p.id&&<Ic n="Check" size={12} sw={2.4}/>}
+                  </button>
+                ))}
+                {!(ai.providers||[]).length&&<div className="ai-menu-empty">{t('尚未添加提供商')}</div>}
+                <div className="ai-menu-sep"/>
+                <button className="ai-mi cfg" onClick={()=>{setMm(false);onAISettings&&onAISettings();}}>
+                  <Ic n={['Settings2','Settings']} size={12} sw={1.9}/><span>{t('配置模型')}</span>
+                </button>
+              </div>
+            </>}
+          </div>
+          <span className="agent-enter-hint">{t('Enter 发送 · Shift+Enter 换行')}</span>
+          <button className="ai-send" title={t('发送')} onClick={submit} disabled={!q.trim()||stream}>
+            {stream?<span className="ai-stop-ic"/>:<Ic n="ArrowUp" size={15} sw={2.3}/>}
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>;
+}
+
+function Monitor({h,onInfo,pane,setPane,onAISettings,termContext,quickCommands=[],history=[],onRunCommand}){
   const t=useT();
   const layer=document.querySelector('.win')||document.body;
   const [pmenu,setPmenu]=useState(false);
@@ -1203,21 +1605,21 @@ function Monitor({h,onInfo,pane,setPane,onAISettings,termContext}){
   const [model,setModel]=useState(null);
   const [ai,setAi]=useState({configured:false,baseUrl:'https://api.openai.com/v1',model:'gpt-4o-mini',hasKey:false});
   const [aiCfg,setAiCfg]=useState(null);
-  const aiReq=useRef('');
   const [ran,setRan]=useState(null);
   const [danger,setDanger]=useState(null);
   const risky=c=>/rm\s+-|prune|systemctl\s+restart|reboot|shutdown|drop\s+table|truncate|kill\s+-9/i.test(c);
-  const runCmd=(name,cmd)=>{ if(risky(cmd)) setDanger({name,cmd}); else setRan(name); };
+  const runCmd=(name,cmd)=>{
+    if(onRunCommand){ const ok=onRunCommand(cmd,name); if(ok!==false) setRan(name); return; }
+    if(risky(cmd)) setDanger({name,cmd}); else setRan(name);
+  };
   useEffect(()=>{ if(!ran) return; const id=setTimeout(()=>setRan(null),1600); return ()=>clearTimeout(id); },[ran]);
   const [tab,setTab]=useState('overview');
   const [procs,setProcs]=useState([]);
   const [netInfo,setNetInfo]=useState({interfaces:[],ports:[]});
   const [prodErr,setProdErr]=useState('');
   const [netErr,setNetErr]=useState('');
-  const [msgs,setMsgs]=useState([]);
+  const {msgs,stream,send:agentSend,stop:stopStream}=useAgentChat();
   const [q,setQ]=useState('');
-  const [stream,setStream]=useState(false);
-  const aiTimer=useRef(null);
   const aiScroll=useRef(null);
   useEffect(()=>{
     const el=aiScroll.current;
@@ -1234,56 +1636,12 @@ function Monitor({h,onInfo,pane,setPane,onAISettings,termContext}){
     window.addEventListener('charon:ai-config',refresh);
     return ()=>window.removeEventListener('charon:ai-config',refresh);
   },[]);
-  useEffect(()=>{
-    let alive=true; const offs=[];
-    onAiChunk(e=>{
-      if(e.requestId!==aiReq.current)return;
-      setMsgs(m=>{const c=[...m];const last=c[c.length-1];if(last&&last.r==='a')c[c.length-1]={...last,t:last.t+e.text};return c;});
-    }).then(u=>alive?offs.push(u):u());
-    onAiDone(id=>{
-      if(id!==aiReq.current)return;
-      setStream(false);
-      setMsgs(m=>{const c=[...m];const last=c[c.length-1];if(last&&last.r==='a')c[c.length-1]={...last,s:false};return c;});
-    }).then(u=>alive?offs.push(u):u());
-    onAiError(e=>{
-      if(e.requestId!==aiReq.current)return;
-      setStream(false);
-      setMsgs(m=>{const c=[...m];const last=c[c.length-1];if(last&&last.r==='a')c[c.length-1]={...last,t:(last.t?last.t+'\n':'')+e.message,s:false};return c;});
-    }).then(u=>alive?offs.push(u):u());
-    return ()=>{alive=false;offs.forEach(u=>u());};
-  },[]);
-  useEffect(()=>()=>{if(aiTimer.current) clearInterval(aiTimer.current);},[]);
-  const stopStream=()=>{
-    if(aiReq.current) aiCancel(aiReq.current).catch(()=>{});
-    setStream(false);
-    setMsgs(m=>{
-      const c=[...m];const last=c[c.length-1];
-      if(last&&last.r==='a')c[c.length-1]={...last,s:false};
-      return c;
-    });
-  };
   const send=async(text)=>{
     const body=(text||'').trim();
-    if(!body||stream) return;
-    if(!ai.configured){
-      onAISettings&&onAISettings();
-      return;
-    }
-    const context=[];
-    if(termContext?.selection?.trim()) context.push(`[选中内容]\n${termContext.selection.trim()}`);
-    if(termContext?.visible?.trim()) context.push(`[当前终端可见内容]\n${termContext.visible.trim()}`);
-    const payload=context.length?`${body}\n\n---\n${context.join('\n\n')}`:body;
-    const prior=[...msgs,{r:'u',t:body}];
-    setQ('');
-    setMsgs([...prior,{r:'a',t:'',s:true}]);
-    setStream(true);
-    try{
-      const req=await aiChat(prior.filter(m=>m.t).map((m,i)=>({role:m.r==='u'?'user':'assistant',content:m.r==='u'&&i===prior.length-1?payload:m.t})));
-      aiReq.current=req;
-    }catch(e){
-      setStream(false);
-      setMsgs(m=>{const c=[...m];const last=c[c.length-1];if(last&&last.r==='a')c[c.length-1]={...last,t:String(e),s:false};return c;});
-    }
+    if(!body||stream) return false;
+    const ok=await agentSend(body,{termContext,onNeedConfig:onAISettings});
+    if(ok) setQ('');
+    return ok;
   };
   const saveAi=async()=>{
     if(!aiCfg)return;
@@ -1785,7 +2143,6 @@ function Monitor({h,onInfo,pane,setPane,onAISettings,termContext}){
             ?<div className="ai-empty">
               <div className="ai-empty-in">
                 <span className="ai-orb"><Ic n="Sparkles" size={17} sw={1.8}/></span>
-                <p>{t('询问服务器相关问题、执行命令或获取配置帮助。')}</p>
                 <button className="ai-diag" onClick={()=>send('诊断这个错误')}>
                   <span className="ic"><Ic n={['AlertTriangle','TriangleAlert']} size={13} sw={1.9}/></span>
                   <span className="tx">
@@ -1865,15 +2222,16 @@ function Monitor({h,onInfo,pane,setPane,onAISettings,termContext}){
 
       {pane==='快捷指令'&&<>
         <div className="mcard pad">
-          <div className="mc-h"><span className="k">{t('已保存')}</span><span className="mc-sub">{CMDS.length} {t('条 · 点击运行')}</span></div>
+          <div className="mc-h"><span className="k">{t('已保存')}</span><span className="mc-sub">{quickCommands.length} {t('条 · 点击运行')}</span></div>
           <div className="qlist">
-            {CMDS.map(c=>(
-              <button key={c.n} className={'qrow'+(ran===c.n?' done':'')} onClick={()=>runCmd(c.n,c.c)}>
+            {quickCommands.length===0&&<div className="dk-empty">{t('还没有快捷命令')}</div>}
+            {quickCommands.map(c=>(
+              <button key={c.id} className={'qrow'+(ran===(c.name||c.n)?' done':'')} onClick={()=>runCmd(c.name||c.n,c.command||c.c)}>
                 <span className="qmain">
-                  <span className="qtop"><span className="qn">{c.n}</span><span className="qtag">{c.t}</span></span>
-                  <code className="qc">{c.c}</code>
+                  <span className="qtop"><span className="qn">{c.name||c.n}</span><span className="qtag">{c.tag||c.t||t('未分类')}</span></span>
+                  <code className="qc">{c.command||c.c}</code>
                 </span>
-                <span className="qact">{ran===c.n?<><Ic n="Check" size={11} sw={2.4}/><em>{t('已执行')}</em></>:<Ic n="Play" size={11} sw={2}/>}</span>
+                <span className="qact">{ran===(c.name||c.n)?<><Ic n="Check" size={11} sw={2.4}/><em>{t('已执行')}</em></>:<Ic n="Play" size={11} sw={2}/>}</span>
               </button>
             ))}
           </div>
@@ -1882,16 +2240,22 @@ function Monitor({h,onInfo,pane,setPane,onAISettings,termContext}){
 
       {pane==='历史命令'&&<>
         <div className="mcard pad">
-          <div className="mc-h"><span className="k">{t('最近执行')}</span><span className="mc-sub">web-01 · {t('今天')}</span></div>
+          <div className="mc-h"><span className="k">{t('最近执行')}</span><span className="mc-sub">{history.length} {t('条 · 点击运行')}</span></div>
           <div className="hlist2">
-            {HIST.map(([tm,cmd,hst])=>(
-              <button key={tm+cmd} className={'hrow'+(ran===cmd?' done':'')} onClick={()=>runCmd(cmd,cmd)}>
-                <span className="ht">{tm}</span>
-                <code className="hc">{cmd}</code>
-                <span className="hh">{hst}</span>
-                <span className="ha">{ran===cmd?<Ic n="Check" size={11} sw={2.4}/>:<Ic n="Play" size={11} sw={2}/>}</span>
-              </button>
-            ))}
+            {history.length===0&&<div className="dk-empty">{t('还没有命令历史')}</div>}
+            {history.map(h=>{
+              const rawTm=String(h.createdAt||'');
+              const d=rawTm?new Date(/^\d+$/.test(rawTm)?Number(rawTm)*1000:rawTm.replace(' ','T')+'Z'):null;
+              const tm=d&&!isNaN(d.getTime())?d.toLocaleTimeString('zh-CN',{hour:'2-digit',minute:'2-digit'}):'—';
+              return (
+                <button key={h.id} className={'hrow'+(ran===h.command?' done':'')} onClick={()=>runCmd(h.command,h.command)}>
+                  <span className="ht">{tm}</span>
+                  <code className="hc">{h.command}</code>
+                  <span className="hh">{h.hostName||h.hostId||'—'}</span>
+                  <span className="ha">{ran===h.command?<Ic n="Check" size={11} sw={2.4}/>:<Ic n="Play" size={11} sw={2}/>}</span>
+                </button>
+              );
+            })}
           </div>
         </div>
       </>}
@@ -1976,8 +2340,12 @@ function Monitor({h,onInfo,pane,setPane,onAISettings,termContext}){
 }
 
 function Workspace({active,onInfo,pane,setPane,show,setShow,onAISettings,
-  offline=[],onDisconnect,onReconnect,rec,recStart,onRec,sessions={},theme,onSessionClosed,onAuditInput,termContext,onTermContext}){
+  offline=[],onDisconnect,onReconnect,rec,recStart,onRec,sessions={},theme,termPrefs,onSessionClosed,onAuditInput,termContext,onTermContext,
+  splitRequest,onSplitHandled,quickCommands=[],history=[],onRunCommand}){
   const t=useT();
+  const activeTermTheme=getTermTheme(termPrefs?.followAppTheme?'charon':termPrefs?.theme);
+  const termHostStyle=activeTermTheme&&!activeTermTheme.dynamic
+    ?{'--t-bg':activeTermTheme.bg,color:activeTermTheme.fg}:undefined;
   const [split,setSplit]=useState(null);
   const [tmenu,setTmenu]=useState(false);
   const [altId,setAltId]=useState(null);
@@ -1996,6 +2364,15 @@ function Workspace({active,onInfo,pane,setPane,show,setShow,onAISettings,
   const box=useRef(null);
   const termRef=useRef(null);
   const flashTimer=useRef(null);
+  useEffect(()=>{
+    if(!splitRequest) return;
+    const base=(active||'').split('~')[0];
+    if(base!==splitRequest.base) return;
+    setSplit('v');
+    setAltId(splitRequest.alt||null);
+    setFocus(1);
+    if(onSplitHandled) onSplitHandled();
+  },[splitRequest,active]);
   useEffect(()=>{
     if(!rec) return;
     setNow(Date.now());
@@ -2105,15 +2482,16 @@ function Workspace({active,onInfo,pane,setPane,show,setShow,onAISettings,
   };
   const body=(x,main)=>{
     const sid=sessions[x.id];
-    return <div className={'term'+(sid?' xterm-term':'')} ref={main?termRef:null}
+    return <div className={'term'+(sid?' xterm-term':'')} ref={main?termRef:null} style={termHostStyle}
       onMouseOver={main&&!sid?overTerm:null} onMouseLeave={main&&!sid?()=>setBlock(null):null}>
       {sid
-        ? <XtermSession sessionId={sid} theme={theme} onClosed={()=>onSessionClosed&&onSessionClosed(sid)}
+        ? <XtermSession sessionId={sid} theme={theme} appearance={termPrefs} onClosed={()=>onSessionClosed&&onSessionClosed(sid)}
             onContext={main?onTermContext:undefined}
             onInput={onAuditInput?d=>onAuditInput(x.id,x.name,sid,d):undefined}
             broadcast={bcast?sendBroadcast:undefined}
             search={main&&find?{q:fq,step:fhit}:null}
-            onSearchResults={main?(count)=>{setFcount(count);}:undefined}/>
+            onSearchResults={main?(count)=>{setFcount(count);}:undefined}
+            t={t}/>
         : (TERMS[x.id]||<>
           <div className="tl dim">Last login: Wed Dec  3 09:16:42 2026 from 10.24.8.2</div>
           <div className="tl">&nbsp;</div>
@@ -2227,7 +2605,8 @@ function Workspace({active,onInfo,pane,setPane,show,setShow,onAISettings,
         {rec&&<div className="rec-float"><span className="rec-dot"/>REC {fmt(recSec)}</div>}
       </div>
       {!isLocal&&<div className={'sidewrap'+(show?' open':'')}>
-        <Monitor h={h} pane={pane} setPane={setPane} onInfo={onInfo} onAISettings={onAISettings} termContext={termContext}/>
+        <Monitor h={h} pane={pane} setPane={setPane} onInfo={onInfo} onAISettings={onAISettings} termContext={termContext}
+          quickCommands={quickCommands} history={history} onRunCommand={onRunCommand}/>
       </div>}
       {!isLocal&&<div className="mon-rail">
         {PANES.map(([n,icn])=>(
@@ -2269,7 +2648,7 @@ function SftpRow({f,i,sel,onSel,onOpen,onDragStart}){
   );
 }
 
-function Sftp(){
+function Sftp({transferQueue,setTransferQueue}){
   const t=useT();
   const lang=useLang();
   const [selL,setSelL]=useState(null);
@@ -2278,9 +2657,11 @@ function Sftp(){
   const [localRows,setLocalRows]=useState([]);
   const [localLoading,setLocalLoading]=useState(false);
   const [localErr,setLocalErr]=useState('');
-  const [queue,setQueue]=useState([]);
+  const [localQueue,setLocalQueue]=useState([]);
+  const [queue,setQueue]=transferQueue?[transferQueue,setTransferQueue]:[localQueue,setLocalQueue];
   const [dropSide,setDropSide]=useState('');
   const queueRef=useRef([]);
+  useEffect(()=>{ queueRef.current=queue; },[queue]);
   const activeRef=useRef(false);
   const localReqRef=useRef(0);
   const [hostId,setHostId]=useState(()=>{ try{ return localStorage.getItem('charon.sftpHost')||''; }catch(e){ return ''; } });
@@ -2441,6 +2822,9 @@ function Sftp(){
       setTimeout(pump,60);
     }
   };
+  useEffect(()=>{
+    if(queueRef.current.some(item=>item.state==='queued')){ const timer=setTimeout(pump,80); return ()=>clearTimeout(timer); }
+  },[]);
   const enqueueUpload=localPath=>{
     if(!hostId||!localPath) return;
     const name=localPath.split(/[\\/]/).pop()||localPath;
@@ -2626,47 +3010,122 @@ function Sftp(){
 }
 
 /* ══ 页面 ══════════════════════════════════════════ */
-function Snippets(){
-  const [sel,setSel]=useState(SNIPPETS[0]);
+function Snippets({items=[],onChanged=()=>{},onRun}){
+  const t=useT();
+  const [selId,setSelId]=useState(null);
+  const [edit,setEdit]=useState(null);
+  const [del,setDel]=useState(null);
+  const [err,setErr]=useState('');
+  const [busy,setBusy]=useState(false);
+  const [run,setRun]=useState(null);
+  const sel=items.find(s=>s.id===selId)||items[0];
+  const openNew=()=>{setErr('');setEdit({id:'',name:'',scope:'',body:''});};
+  const save=async()=>{
+    if(!edit) return;
+    setBusy(true);setErr('');
+    try{
+      const input={name:edit.name,body:edit.body,scope:edit.scope};
+      let saved;
+      if(edit.id) saved=await updateSnippet(edit.id,input);
+      else saved=await createSnippet(input);
+      setEdit(null);setSelId(saved.id);await onChanged();
+    }catch(e){setErr(String(e&&e.message||e));}
+    finally{setBusy(false);}
+  };
+  const remove=async id=>{
+    setBusy(true);setErr('');
+    try{await deleteSnippet(id);setDel(null);if(selId===id)setSelId(null);await onChanged();}
+    catch(e){setErr(String(e&&e.message||e));}
+    finally{setBusy(false);}
+  };
+  const beginRun=s=>{
+    setErr('');
+    setRun({snippet:s,values:Object.fromEntries(s.variables.map(v=>[v,'']))});
+  };
+  const runNow=async()=>{
+    if(!run) return;
+    const missing=run.snippet.variables.find(v=>!run.values[v]?.trim());
+    if(missing){setErr(t('请填写变量')+' '+missing);return;}
+    const cmd=run.snippet.body.replace(/\{\{\s*([a-zA-Z0-9_-]+)\s*\}\}/g,(_,k)=>run.values[k]??'');
+    setBusy(true);setErr('');
+    try{
+      const ok=onRun?await onRun(cmd,'片段 · '+run.snippet.name):false;
+      if(ok!==false) setRun(null);
+    }catch(e){setErr(String(e&&e.message||e));}
+    finally{setBusy(false);}
+  };
   return (
     <div style={{flex:1,minHeight:0,display:'flex',flexDirection:'column'}}>
       <div className="page-h" style={{padding:'30px 34px 0',marginBottom:14}}>
         <div className="page-t">片段</div>
-        <div className="page-sub">通过 Gist 同步 · 18 个</div>
+        <div className="page-sub">{items.length} {t('个片段 · 本地保存')}</div>
         <div className="sp"/>
-        <button className="btn quiet">从 Gist 拉取</button>
-        <button className="btn primary">{I.plus} 新建</button>
+        <button className="btn quiet" onClick={()=>onChanged&&onChanged()}>{t('刷新')}</button>
+        <button className="btn primary" onClick={openNew}>{I.plus} {t('新建')}</button>
       </div>
-      <div className="snip-wrap">
-        <div className="snip-list">
-          {SNIPPETS.map(s=>(
-            <div key={s.id} className={'snip-item'+(sel.id===s.id?' on':'')} onClick={()=>setSel(s)}>
-              <div className="n">{s.name}</div>
-              <div className="m">{s.scope} · {s.when}</div>
+      {err&&!edit&&!run&&<div className="p0-err" style={{padding:'0 34px 10px'}}>{err}</div>}
+      {items.length===0?<div className="p0-empty">{t('还没有片段')}</div>:(
+        <div className="snip-wrap">
+          <div className="snip-list">
+            {items.map(s=>(
+              <div key={s.id} className={'snip-item'+(sel&&sel.id===s.id?' on':'')} onClick={()=>setSelId(s.id)}>
+                <div className="n">{s.name}</div>
+                <div className="m">{(s.scope||t('未指定范围'))} · rev {s.revision||'—'}</div>
+              </div>
+            ))}
+          </div>
+          {sel&&<div className="snip-detail">
+            <div style={{display:'flex',alignItems:'center',gap:11}}>
+              <span style={{fontSize:19,color:'var(--fg)',letterSpacing:'-.015em'}}>{sel.name}</span>
+              {sel.scope&&<span className="tag cu">{sel.scope}</span>}
+              <div style={{flex:1}}/>
+              <button className="btn quiet" onClick={()=>setEdit({id:sel.id,name:sel.name,scope:sel.scope||'',body:sel.body})}>{t('编辑')}</button>
+              <button className="btn quiet p0-danger" onClick={()=>{
+                if(del===sel.id){void remove(sel.id);}else{setDel(sel.id);setTimeout(()=>setDel(v=>v===sel.id?null:v),2600);}
+              }}>{del===sel.id?t('确认删除'):t('删除')}</button>
+              <button className="btn primary" onClick={()=>beginRun(sel)}>{t('运行')}</button>
             </div>
+            <div style={{fontSize:12,color:'var(--fg-4)',marginTop:9}}>
+              revision {sel.revision||'—'}
+            </div>
+            <div className="code">{sel.body.split('\n').map((ln,i)=>(
+              <div key={i}>{ln.split(/(\{\{[a-zA-Z0-9_-]+\}\})/g).map((seg,j)=>
+                /^\{\{/.test(seg)?<span key={j} className="v">{seg}</span>:seg)}</div>
+            ))}</div>
+            <div className="chiprow" style={{marginTop:18}}>
+              {sel.variables.length?sel.variables.map(v=><span key={v} className="chip on">{`{{${v}}}`}</span>)
+                :<span className="chip">{t('无需变量')}</span>}
+            </div>
+          </div>}
+        </div>
+      )}
+      {edit&&<Modal title={edit.id?t('编辑片段'):t('新建片段')} onClose={()=>setEdit(null)} width={660}
+        footer={<><span className="sp"/><button className="btn" onClick={()=>setEdit(null)}>{t('取消')}</button>
+          <button className="btn primary" disabled={busy} onClick={save}>{busy?t('保存中…'):t('保存')}</button></>}>
+        <div className="two">
+          <div className="field"><label>{t('名称')}</label>
+            <input className="p0-in" autoFocus value={edit.name} onChange={e=>setEdit({...edit,name:e.target.value})} placeholder={t('例如：deploy-no-downtime')}/></div>
+          <div className="field"><label>{t('使用范围')}</label>
+            <input className="p0-in" value={edit.scope} onChange={e=>setEdit({...edit,scope:e.target.value})} placeholder={t('例如：生产')}/></div>
+        </div>
+        <div className="field"><label>{t('片段内容')} <span style={{marginLeft:6,color:'var(--fg-4)'}}>{`{{变量名}}`}</span></label>
+          <textarea className="p0-ta" value={edit.body} onChange={e=>setEdit({...edit,body:e.target.value})} rows={12}
+            placeholder={t('支持 {{host}}、{{env}} 等变量，运行时填写')}/></div>
+        {err&&<div className="p0-err">{err}</div>}
+      </Modal>}
+      {run&&<Modal title={t('运行片段')+' · '+run.snippet.name} onClose={()=>setRun(null)} width={500}
+        footer={<><span className="sp"/><button className="btn" onClick={()=>setRun(null)}>{t('取消')}</button>
+          <button className="btn primary" disabled={busy} onClick={runNow}>{busy?t('发送中…'):t('运行')}</button></>}>
+        {run.snippet.variables.length===0
+          ?<div className="p0-note">{t('该片段无需变量，将直接发送到当前会话。')}</div>
+          :run.snippet.variables.map(v=>(
+            <div className="field" key={v}><label>{v}</label>
+              <input className="p0-in" autoFocus={v===run.snippet.variables[0]} value={run.values[v]||''}
+                onChange={e=>setRun({...run,values:{...run.values,[v]:e.target.value}})} placeholder={v}/></div>
           ))}
-        </div>
-        <div className="snip-detail">
-          <div style={{display:'flex',alignItems:'center',gap:11}}>
-            <span style={{fontSize:19,color:'var(--fg)',letterSpacing:'-.015em'}}>{sel.name}</span>
-            <span className="tag cu">gist</span>
-            <div style={{flex:1}}/>
-            <button className="btn quiet">历史</button>
-            <button className="btn">运行</button>
-          </div>
-          <div style={{fontSize:12,color:'var(--fg-4)',marginTop:9}}>
-            revision {sel.rev} · 最后推送 {sel.when}
-          </div>
-          <div className="code">{sel.body.split('\n').map((ln,i)=>(
-            <div key={i}>{ln.split(/(\{\{[a-z]+\}\})/g).map((seg,j)=>
-              /^\{\{/.test(seg)?<span key={j} className="v">{seg}</span>:seg)}</div>
-          ))}</div>
-          <div className="chiprow" style={{marginTop:18}}>
-            {sel.vars.length?sel.vars.map(v=><span key={v} className="chip on">{`{{${v}}}`}</span>)
-              :<span className="chip">无需变量</span>}
-          </div>
-        </div>
-      </div>
+        <div className="p0-preview">{run.snippet.body.replace(/\{\{\s*([a-zA-Z0-9_-]+)\s*\}\}/g,(_,k)=>run.values[k]||`{{${k}}}`)}</div>
+        {err&&<div className="p0-err">{err}</div>}
+      </Modal>}
     </div>
   );
 }
@@ -2713,7 +3172,7 @@ function Sync({onHostsChanged}){
           setMode(null);setPwd(null);
         }
       }else if(pwd.action==='upload'){
-        const p=await syncWebdavUpload(pwd.value);flash(t('已上传到 WebDAV')+' · '+p);
+        const p=await syncWebdavUpload(pwd.value); try{localStorage.setItem('charon.lastSync.1',new Date().toISOString());}catch{} flash(t('已上传到 WebDAV')+' · '+p);
       }else if(pwd.action==='download'){
         const r=await syncWebdavDownload(pwd.value);onHostsChanged&&onHostsChanged();flash(t('已从 WebDAV 恢复')+` · +${r.imported} / ~${r.updated}`);
       }else if(pwd.action==='gist_upload'){
@@ -2996,28 +3455,69 @@ const CMDS=[
   {n:'清理 Docker', c:'docker system prune -af --volumes', t:'docker'},
   {n:'最近登录记录', c:'last -n 20', t:'安全'},
 ];
-function QuickCmds(){
+function QuickCmds({items=[],onChanged=()=>{},onRun}){
+  const t=useT();
+  const [edit,setEdit]=useState(null);
+  const [err,setErr]=useState('');
+  const [busy,setBusy]=useState(false);
+  const [del,setDel]=useState(null);
+  const openNew=()=>{setErr('');setEdit({id:'',name:'',command:'',tag:''});};
+  const save=async()=>{
+    if(!edit) return;
+    setBusy(true);setErr('');
+    try{
+      const input={name:edit.name,command:edit.command,tag:edit.tag};
+      if(edit.id) await updateQuickCommand(edit.id,input);
+      else await createQuickCommand(input);
+      setEdit(null);await onChanged();
+    }catch(e){setErr(String(e&&e.message||e));}
+    finally{setBusy(false);}
+  };
+  const remove=async id=>{
+    setBusy(true);setErr('');
+    try{await deleteQuickCommand(id);setDel(null);await onChanged();}
+    catch(e){setErr(String(e&&e.message||e));}
+    finally{setBusy(false);}
+  };
   return (
     <div className="page">
       <div className="phead">
         <div>
           <div className="t">快捷命令</div>
-          <div className="s">6 条命令 · 可直接推送到当前会话</div>
+          <div className="s">{items.length} 条命令 · 可直接推送到当前会话</div>
         </div>
-        <div className="r"><button className="btn primary">{I.plus} 新建命令</button></div>
+        <div className="r"><button className="btn primary" onClick={openNew}>{I.plus} 新建命令</button></div>
       </div>
-      <div className="qc-grid">
-        {CMDS.map(c=>(
-          <div key={c.n} className="qc-card">
-            <div className="qc-h"><span className="qc-n">{c.n}</span><span className="tag">{c.t}</span></div>
-            <div className="qc-code">{c.c}</div>
-            <div className="qc-f">
-              <span className="qc-when">推送到当前标签</span>
-              <button className="btn quiet">运行</button>
+      {err&&!edit&&<div className="p0-err">{err}</div>}
+      {items.length===0?<div className="p0-empty">{t('还没有快捷命令')}</div>:(
+        <div className="qc-grid">
+          {items.map(c=>(
+            <div key={c.id} className="qc-card">
+              <div className="qc-h"><span className="qc-n">{c.name}</span><span className="tag">{c.tag||t('未分类')}</span></div>
+              <div className="qc-code">{c.command}</div>
+              <div className="qc-f">
+                <span className="qc-when">{t('推送到当前标签')}</span>
+                <button className="btn quiet" onClick={()=>setEdit({id:c.id,name:c.name,command:c.command,tag:c.tag||''})}>{t('编辑')}</button>
+                <button className="btn quiet p0-danger" onClick={()=>{
+                  if(del===c.id){void remove(c.id);}else{setDel(c.id);setTimeout(()=>setDel(v=>v===c.id?null:v),2600);}
+                }}>{del===c.id?t('确认删除'):t('删除')}</button>
+                <button className="btn primary" onClick={()=>onRun&&onRun(c.command,'快捷命令 · '+c.name)}>{t('运行')}</button>
+              </div>
             </div>
-          </div>
-        ))}
-      </div>
+          ))}
+        </div>
+      )}
+      {edit&&<Modal title={edit.id?t('编辑快捷命令'):t('新建快捷命令')} onClose={()=>setEdit(null)} width={500}
+        footer={<><span className="sp"/><button className="btn" onClick={()=>setEdit(null)}>{t('取消')}</button>
+          <button className="btn primary" disabled={busy} onClick={save}>{busy?t('保存中…'):t('保存')}</button></>}>
+        <div className="field"><label>{t('名称')}</label>
+          <input className="p0-in" autoFocus value={edit.name} onChange={e=>setEdit({...edit,name:e.target.value})} placeholder={t('例如：查看 nginx 状态')}/></div>
+        <div className="field"><label>{t('标签')}</label>
+          <input className="p0-in" value={edit.tag} onChange={e=>setEdit({...edit,tag:e.target.value})} placeholder={t('例如：systemd')}/></div>
+        <div className="field"><label>{t('命令')}</label>
+          <textarea className="p0-ta" value={edit.command} onChange={e=>setEdit({...edit,command:e.target.value})} rows={4} placeholder={t('要发送到当前会话的命令')}/></div>
+        {err&&<div className="p0-err">{err}</div>}
+      </Modal>}
     </div>
   );
 }
@@ -3129,20 +3629,43 @@ function Sw({on,onChange}){
   useEffect(()=>{setV(!!on);},[on]);
   return <button className="set-tog" onClick={()=>{const next=!v;setV(next);onChange&&onChange(next);}}><Toggle on={v}/></button>;
 }
-const TERM_THEMES=[
-  ['Charon','#0B0E14','#4C8DFF'],
-  ['Solarized','#002B36','#B58900'],
-  ['Dracula','#282A36','#BD93F9'],
-  ['Nord','#2E3440','#88C0D0'],
-];
-function ThemePick(){
-  const [i,setI]=useState(0);
-  return (<div className="tpick">
-    {TERM_THEMES.map(([n,bg,ac],j)=>(
-      <button key={n} className={j===i?'on':''} onClick={()=>setI(j)} title={n}>
-        <span className="sw" style={{background:bg}}><i style={{background:ac}}/></span>{n}
+function R({k,d,children}){
+  const t=useT();
+  return (
+    <div className="setrow">
+      <div style={{minWidth:0}}>
+        <div className="k">{typeof k==='string'?t(k):k}</div>
+        {d&&<div className="d">{t(d)}</div>}
+      </div>
+      <div className="ctl">{children}</div>
+    </div>
+  );
+}
+function Sec({s}){ const t=useT(); return <div className="setsec">{t(s)}</div>; }
+function Card({children,className}){ return <div className={'setcard'+(className?' '+className:'')}>{children}</div>; }
+function Note({children}){ const t=useT(); return <div className="setnote">{t(children)}</div>; }
+function K({c}){ return <span className="set-kbd">{c}</span>; }
+function ThemePick({value,onChange,disabled}){
+  const t=useT();
+  return (<div className={'tpick tgrid'+(disabled?' disabled':'')}>
+    {TERM_THEMES.map((theme)=>(
+      <button key={theme.id} className={value===theme.id?'on':''} onClick={()=>onChange(theme.id)}
+        disabled={disabled} title={theme.name} aria-pressed={value===theme.id}>
+        <span className="sw" style={{background:theme.dynamic?'var(--t-bg)':theme.bg}}>
+          <i style={{background:theme.accent}}/>
+        </span>
+        <span className="nm">{t(theme.short)}</span>
       </button>
     ))}
+  </div>);
+}
+
+function RangeNum({value,min,max,step,suffix,decimals=0,onChange}){
+  const shown=decimals?Number(value).toFixed(decimals):String(Math.round(Number(value)||min));
+  return (<div className="rangenum">
+    <input type="range" min={min} max={max} step={step} value={value}
+      aria-label={suffix} onChange={e=>onChange(Number(e.target.value))}/>
+    <span className="rv">{shown}{suffix}</span>
   </div>);
 }
 
@@ -3172,18 +3695,66 @@ function VLogo({id,size=15}){
   );
 }
 
+const TERM_DEFAULT_PREFS={theme:'charon',followAppTheme:false,fontFamily:'JetBrains Mono',fontWeight:'400',fontSize:14,lineHeight:1.2,cursorStyle:'bar',cursorBlink:true,scrollback:10000,copyOnSelect:false,pasteConfirm:true,bell:false,defaultShell:'follow'};
+const TERM_FONT_CHOICES=['JetBrains Mono','Cascadia Mono','Cascadia Code','Consolas','Fira Code','Source Code Pro','IBM Plex Mono','Hack','Menlo','Monaco','Sarasa Mono SC','Noto Sans Mono CJK SC','Microsoft YaHei UI','monospace'];
+function termFontStack(family){
+  const parts=String(family||'JetBrains Mono').split(',').map(s=>s.trim()).filter(Boolean);
+  return parts.map(s=>`'${s.replace(/'/g,'')}'`).join(', ')+", 'JetBrains Mono', monospace";
+}
+
 const SET_SUB={基础:'界面、字体与启动行为',终端:'外观、输入与回滚',快捷键:'全部可自定义',
   安全:'锁定、密钥与确认',账号:'登录、设备与订阅',云同步:'GitHub Gist、WebDAV、加密与恢复',
   'Agent':'模型、密钥与对话行为',关于:'版本、许可与数据'};
 
-function SettingsModal({onClose,lang,setLang,initialSec,syncProv,setSyncProv,closeBehavior,setCloseBehavior,startupTabs,setStartupTabs}){
+function SettingsModal({onClose,lang,setLang,initialSec,syncProv,setSyncProv,closeBehavior,setCloseBehavior,startupTabs,setStartupTabs,termPrefs,setTermPrefs,confirmDanger,onChangeConfirmDanger,onToast}){
   const t=useT();
   const [sec,setSec]=useState(initialSec||'基础');
   const [q,setQ]=useState('');
   const [auto,setAuto]=useState(false);
+  const [revealPw,setRevealPw]=useState(false);
+  const [fontChoices,setFontChoices]=useState(TERM_FONT_CHOICES);
+  const [fontHint,setFontHint]=useState('');
+  const [fontOpen,setFontOpen]=useState(false);
+  const [fontLoading,setFontLoading]=useState(false);
+  const [fontLoaded,setFontLoaded]=useState(false);
+  const [fontQuery,setFontQuery]=useState('');
+  const fontRef=useRef(null);
+  const loadLocalFonts=async()=>{
+    if(fontLoaded) return;
+    const w=window;
+    if(typeof w.queryLocalFonts!=='function'){
+      setFontHint(t('当前环境无法读取本机字体，可直接输入字体名'));
+      return;
+    }
+    setFontLoading(true);
+    try{
+      const fonts=await w.queryLocalFonts();
+      const names=[...new Set(fonts.map(f=>f.family).filter(n=>n&&!n.startsWith('@')))].sort((a,b)=>a.localeCompare(b));
+      setFontChoices([...new Set([...names,...TERM_FONT_CHOICES])]);
+      setFontLoaded(true);
+    }catch{
+      setFontHint(t('读取本机字体失败，可直接输入字体名'));
+    }finally{setFontLoading(false);}
+  };
+  useEffect(()=>{
+    if(!fontOpen) return;
+    const down=e=>{ if(fontRef.current&&!fontRef.current.contains(e.target)) setFontOpen(false); };
+    const key=e=>{ if(e.key==='Escape') setFontOpen(false); };
+    document.addEventListener('mousedown',down);
+    window.addEventListener('keydown',key);
+    return ()=>{document.removeEventListener('mousedown',down);window.removeEventListener('keydown',key);};
+  },[fontOpen]);
+  const fontSearch=fontQuery.trim();
+  const shownFonts=fontChoices.filter(f=>!fontSearch||f.toLowerCase().includes(fontSearch.toLowerCase()));
+  const customFont=fontSearch&&!fontChoices.some(f=>f.toLowerCase()===fontSearch.toLowerCase())?fontSearch:'';
+  const updTerm=p=>setTermPrefs(v=>({...v,...p}));
   useEffect(()=>{autostartEnabled().then(setAuto).catch(()=>{});},[]);
+  useEffect(()=>{getRevealPasswordEnabled().then(setRevealPw).catch(()=>{});},[]);
   const toggleAuto=async(v)=>{
     try{await setAutostart(v);setAuto(v);}catch(e){setAuto(!v);}
+  };
+  const toggleRevealPw=async v=>{
+    try{await setRevealPasswordEnabled(v);setRevealPw(v);}catch(e){setRevealPw(!v);}
   };
   const [sp,setSp]=useState(syncProv==null?1:syncProv);
   const [provs,setProvs]=useState([]);
@@ -3193,7 +3764,6 @@ function SettingsModal({onClose,lang,setLang,initialSec,syncProv,setSyncProv,clo
   const [draftMsg,setDraftMsg]=useState('');
   const [editing,setEditing]=useState(null);
   const [ptest,setPtest]=useState(null);
-  const [updMsg,setUpdMsg]=useState('');
   useEffect(()=>{
     aiStatus().then(s=>{
       setProvs((s.providers||[]).map(p=>({id:p.id,vid:p.vendor||'custom',name:p.name,base:p.baseUrl.replace(/^https?:\/\//,''),model:p.model,hasKey:p.hasKey})));
@@ -3254,26 +3824,27 @@ function SettingsModal({onClose,lang,setLang,initialSec,syncProv,setSyncProv,clo
     }catch(e){ setDraftMsg(String(e&&e.message||e)); }
   };
   const NAVS=[['基础','SlidersHorizontal'],['终端','Terminal'],['快捷键','Command'],['安全','ShieldCheck'],['账号','User'],['云同步','Cloud'],['Agent','Sparkles'],['关于','Info']];
-  const R=({k,d,children})=>(
-    <div className="setrow">
-      <div style={{minWidth:0}}>
-        <div className="k">{typeof k==='string'?t(k):k}</div>
-        {d&&<div className="d">{t(d)}</div>}
-      </div>
-      <div className="ctl">{children}</div>
-    </div>
-  );
-  const Sec=({s})=><div className="setsec">{t(s)}</div>;
-  const Card=({children})=><div className="setcard">{children}</div>;
-  const Note=({children})=><div className="setnote">{t(children)}</div>;
-  const K=({c})=><span className="set-kbd">{c}</span>;
+  const onHeadDown=e=>{
+    if(e.button!==0) return;
+    const el=e.target instanceof Element?e.target:null;
+    if(el&&el.closest('button,input,textarea,select')) return;
+    e.preventDefault();
+    startDrag().catch(()=>{});
+  };
   const list=NAVS.filter(([n])=>!q||n.includes(q)||EN[n].toLowerCase().includes(q.toLowerCase()));
+  const previewTheme=getTermTheme(termPrefs.followAppTheme?'charon':termPrefs.theme);
+  const previewStyle=previewTheme&&!previewTheme.dynamic?{
+    background:previewTheme.bg,color:previewTheme.fg,borderColor:previewTheme.selection,
+    '--pv-user':previewTheme.colors[2],'--pv-path':previewTheme.colors[4],
+    '--pv-dim':previewTheme.colors[8],'--pv-ok':previewTheme.colors[2],
+    '--pv-cur':previewTheme.cursor,
+  }:undefined;
   return (
     <div className="setwrap" onMouseDown={e=>{if(e.target===e.currentTarget)onClose();}}>
       <div className="setmodal">
         <button className="set-x" onClick={onClose}><Ic n="X" size={15} sw={2}/></button>
         <div className="setnav">
-          <div className="set-hd" data-tauri-drag-region><div className="set-title" data-tauri-drag-region>{t('设置')}</div></div>
+          <div className="set-hd" onMouseDown={onHeadDown}><div className="set-title">{t('设置')}</div></div>
           <div className="set-search">
             <Ic n="Search" size={12} sw={2}/>
             <input placeholder={t('搜索设置、SSH、同步、快捷键')} value={q} onChange={e=>setQ(e.target.value)}/>
@@ -3346,30 +3917,100 @@ function SettingsModal({onClose,lang,setLang,initialSec,syncProv,setSyncProv,clo
 
           {sec==='终端'&&<>
             <Sec s="外观"/>
-            <Card>
-              <R k="主题" d="终端配色方案">
-                <ThemePick/>
+            <div className="term-prev">
+              <div className="term-prev-label">{t('实时预览')}</div>
+              <div className="term-preview" style={{
+                ...previewStyle,
+                fontFamily:termFontStack(termPrefs.fontFamily),
+                fontSize:termPrefs.fontSize,
+                fontWeight:Number(termPrefs.fontWeight)||400,
+                lineHeight:termPrefs.lineHeight,
+              }}>
+                <div><span className="pv-user">root@charon</span>:<span className="pv-path">~</span>$ systemctl status nginx</div>
+                <div><span className="pv-ok">●</span> nginx.service - A high performance web server</div>
+                <div className="pv-dim">Loaded: loaded (/lib/systemd/system/nginx.service; enabled)</div>
+                <div className="pv-dim">Active: <span className="pv-ok">active (running)</span></div>
+                <div><span className="pv-user">root@charon</span>:<span className="pv-path">~</span>$ <span className={'pv-cur '+(termPrefs.cursorStyle||'bar')+(termPrefs.cursorBlink?' blink':'')}/></div>
+              </div>
+            </div>
+            <Card className={fontOpen?'pop-open':''}>
+              <R k="跟随软件主题" d="开启后终端配色随软件浅色/深色切换">
+                <Sw on={!!termPrefs.followAppTheme} onChange={v=>updTerm({followAppTheme:v})}/>
               </R>
+              <div className="themeblock">
+                <div className="themeblock-h">
+                  <div><div className="k">{t('终端主题')}</div><div className="d">{t('关闭跟随后使用的固定配色方案')}</div></div>
+                  <span className="themeblock-n">{TERM_THEMES.length} {t('款')}</span>
+                </div>
+                <ThemePick value={termPrefs.theme||'charon'} disabled={!!termPrefs.followAppTheme}
+                  onChange={id=>updTerm({theme:id})}/>
+              </div>
               <R k="字体" d="终端使用的等宽字体">
-                <input className="setinp" placeholder="JetBrains Mono"/>
+                <div className="fontpick" ref={fontRef}>
+                  <button type="button" className="setinp fontbtn" onClick={()=>{
+                    const next=!fontOpen; setFontOpen(next); setFontQuery('');
+                    if(next) void loadLocalFonts();
+                  }} aria-expanded={fontOpen}>
+                    <span style={{fontFamily:`'${String(termPrefs.fontFamily).replace(/'/g,'')}', monospace`}}>{termPrefs.fontFamily||'JetBrains Mono'}</span>
+                    <Ic n="ChevronDown" size={13} sw={2}/>
+                  </button>
+                  {fontOpen&&<div className="fontpop">
+                    <div className="font-pop-search">
+                      <Ic n="Search" size={13} sw={2}/>
+                      <input autoFocus value={fontQuery} placeholder={t('搜索字体，回车使用输入值')}
+                        onChange={e=>setFontQuery(e.target.value)}
+                        onKeyDown={e=>{if(e.key==='Enter'){const pick=customFont||shownFonts[0];if(pick){updTerm({fontFamily:pick});setFontOpen(false);}}}}/>
+                    </div>
+                    <div className="font-pop-list">
+                      {customFont&&<button className="font-opt custom" onClick={()=>{updTerm({fontFamily:customFont});setFontOpen(false);}}>
+                        <span className="nm">{t('使用')} “{customFont}”</span>
+                      </button>}
+                      {shownFonts.map(f=><button key={f} className={'font-opt'+(termPrefs.fontFamily===f?' on':'')}
+                        onClick={()=>{updTerm({fontFamily:f});setFontOpen(false);}}>
+                        <span className="nm" style={{fontFamily:`'${f.replace(/'/g,'')}', monospace`}}>{f}</span>
+                        {termPrefs.fontFamily===f&&<Ic n="Check" size={13} sw={2.2}/>}
+                      </button>)}
+                      {fontLoading&&<div className="font-empty">{t('正在读取本机字体…')}</div>}
+                      {!fontLoading&&!shownFonts.length&&!customFont&&<div className="font-empty">{t('没有匹配的字体')}</div>}
+                    </div>
+                    {fontHint&&<div className="font-pop-foot">{fontHint}</div>}
+                  </div>}
+                </div>
               </R>
-              <R k="字重" d="文字粗细，影响等宽字体的笔画"><Seg2 items={['300','400','500','600']} def={1}/></R>
-              <R k="字号" d="终端内文字大小"><Seg2 items={['12','13','14','16']} def={1}/></R>
-              <R k="行高" d="行间距倍率"><Seg2 items={['1.0','1.2','1.4','1.6']} def={2}/></R>
-              <R k="光标样式" d="终端内光标外观"><Seg2 items={[t('竖线'),t('方块'),t('下划线')]}/></R>
-              <R k="光标闪烁" d="光标以 1 秒周期闪烁"><Sw on/></R>
+              <R k="字重" d="文字粗细，影响等宽字体的笔画"><Seg2 items={['300','400','500','600']}
+                def={Math.max(0,['300','400','500','600'].indexOf(String(termPrefs.fontWeight)))}
+                onChange={i=>updTerm({fontWeight:['300','400','500','600'][i]})}/></R>
+              <R k="字号" d="终端内文字大小（10–32 px）">
+                <RangeNum value={termPrefs.fontSize} min={10} max={32} step={1} suffix="px"
+                  onChange={v=>updTerm({fontSize:v})}/>
+              </R>
+              <R k="行高" d="行间距倍率（1.0–2.2）">
+                <RangeNum value={termPrefs.lineHeight} min={1} max={2.2} step={0.1} decimals={1}
+                  onChange={v=>updTerm({lineHeight:v})}/>
+              </R>
+              <R k="光标样式" d="终端内光标外观"><Seg2 items={[t('竖线'),t('方块'),t('下划线')]}
+                def={termPrefs.cursorStyle==='block'?1:termPrefs.cursorStyle==='underline'?2:0}
+                onChange={i=>updTerm({cursorStyle:['bar','block','underline'][i]})}/></R>
+              <R k="光标闪烁" d="光标以 1 秒周期闪烁"><Sw on={termPrefs.cursorBlink} onChange={v=>updTerm({cursorBlink:v})}/></R>
             </Card>
 
             <Sec s="行为"/>
             <Card>
-              <R k="默认 Shell" d="新会话使用的登录 shell"><Seg2 items={['zsh','bash','fish']}/></R>
-              <R k="滚动缓冲" d="单个会话保留的历史行数"><Seg2 items={[t('1 万行'),t('5 万行'),t('不限')]}/></R>
-              <R k="选中即复制" d="松开鼠标即复制选中内容"><Sw on/></R>
-              <R k="粘贴多行时确认" d="粘贴内容包含换行时先提示"><Sw on/></R>
-              <R k="终端响铃" d="收到 BEL 字符时提醒"><Sw/></R>
-              <R k="保留末尾空行" d="输出结束时不在窗口底部留出空白行"><Sw/></R>
+              <R k="默认 Shell" d="新建 SSH 会话时使用；远端不存在则回退默认 shell">
+                <Seg2 items={[t('跟随远端'),'zsh','bash','fish']}
+                  def={Math.max(0,['follow','zsh','bash','fish'].indexOf(termPrefs.defaultShell||'follow'))}
+                  onChange={i=>updTerm({defaultShell:['follow','zsh','bash','fish'][i]})}/>
+              </R>
+              <R k="滚动缓冲" d="单个会话保留的历史行数">
+                <Seg2 items={[t('1 万行'),t('5 万行'),t('10 万行')]}
+                  def={[10000,50000,100000].indexOf(Number(termPrefs.scrollback||10000))<0?0:[10000,50000,100000].indexOf(Number(termPrefs.scrollback||10000))}
+                  onChange={i=>updTerm({scrollback:[10000,50000,100000][i]})}/>
+              </R>
+              <R k="选中即复制" d="松开鼠标即复制选中内容"><Sw on={termPrefs.copyOnSelect} onChange={v=>updTerm({copyOnSelect:v})}/></R>
+              <R k="粘贴多行时确认" d="粘贴内容包含换行时先提示"><Sw on={termPrefs.pasteConfirm} onChange={v=>updTerm({pasteConfirm:v})}/></R>
+              <R k="终端响铃" d="收到 BEL 字符时提醒"><Sw on={termPrefs.bell} onChange={v=>updTerm({bell:v})}/></R>
             </Card>
-            <Note>滚动缓冲与字体设置只影响新会话；已打开的会话保持原设置。</Note>
+            <Note>字体、字重、字号、行高与光标会实时应用到已打开的终端。</Note>
           </>}
 
           {sec==='快捷键'&&<>
@@ -3391,7 +4032,10 @@ function SettingsModal({onClose,lang,setLang,initialSec,syncProv,setSyncProv,clo
               <R k="自动锁定" d="离开应用后清空内存中的密钥">
                 <Seg2 items={[t('离开即锁'),t('5 分钟'),t('15 分钟'),t('30 分钟')]} def={1}/>
               </R>
-              <R k="危险操作确认" d="删除主机、清空历史前二次确认"><Sw on/></R>
+              <R k="危险操作确认" d="删除主机、清空历史前二次确认"><Sw on={confirmDanger!==false} onChange={v=>onChangeConfirmDanger&&onChangeConfirmDanger(v)}/></R>
+              <R k="查看已保存的密码" d="编辑已有主机时，允许点击密码框的眼睛图标查看凭据管理器中的密码">
+                <Sw on={revealPw} onChange={toggleRevealPw}/>
+              </R>
             </Card>
 
             <Sec s="凭证"/>
@@ -3633,12 +4277,11 @@ function SettingsModal({onClose,lang,setLang,initialSec,syncProv,setSyncProv,clo
 
             <Sec s="应用"/>
             <Card>
-              <R k="检查更新" d={`Charon ${APP_VERSION}`}><button className="setbtn" onClick={()=>setUpdMsg(`${t('当前已是最新版本')} · ${APP_VERSION}`)}>{t('检查更新')}</button></R>
+              <R k="检查更新" d={`Charon ${APP_VERSION}`}><button className="setbtn" onClick={()=>onToast&&onToast(`${t('当前已是最新版本')} · ${APP_VERSION}`)}>{t('检查更新')}</button></R>
               <R k="打开日志目录" d="charon.log，包含启动与异常记录"><button className="setbtn" onClick={()=>openLogDir()}>{t('打开')}</button></R>
-              <R k="开源许可" d="Tauri · Rust · React"><button className="setbtn">{t('查看')}</button></R>
-              <R k="帮助与反馈" d="文档、快捷键表与问题反馈"><button className="setbtn">{t('打开')}</button></R>
+              <R k="GitHub" d="项目源码、版本发布与问题反馈"><button className="setbtn" onClick={()=>{void openExternal('https://github.com/JayLinton/Charon')}}>{t('打开')}</button></R>
+              <R k="帮助与反馈" d="创建 GitHub Issue，反馈问题或建议"><button className="setbtn" onClick={()=>{void openExternal('https://github.com/JayLinton/Charon/issues/new')}}>{t('打开')}</button></R>
             </Card>
-            {updMsg&&<div className="setnote" style={{color:'var(--ok)'}}>{updMsg}</div>}
             <Note>Charon 使用本地优先架构，主机与密钥默认不离开本机。</Note>
           </>}
           </div>
@@ -3719,6 +4362,9 @@ function NewHostModal({onClose,onSaved,host,mode,onCreated}){
   const [tags,setTags]=useState(host?.tag||'');
   const [note,setNote]=useState(host?.note||'');
   const [secret,setSecret]=useState('');
+  const [revealPw,setRevealPw]=useState(false);
+  const [showSecret,setShowSecret]=useState(false);
+  const [secretLoading,setSecretLoading]=useState(false);
   const [authMethod,setAuthMethod]=useState(host?.authMethod||'password');
   const [keyPath,setKeyPath]=useState(host?.keyPath||'');
   const [jumpId,setJumpId]=useState(host?.jumpHostId||'');
@@ -3732,6 +4378,22 @@ function NewHostModal({onClose,onSaved,host,mode,onCreated}){
   const [newGroup,setNewGroup]=useState('');
   const [customGroups,setCustomGroups]=useState([]);
   useEffect(()=>{listGroups().then(rows=>setCustomGroups(rows.map(r=>r.name).filter(n=>n!=='未分组'))).catch(()=>{});},[]);
+  useEffect(()=>{getRevealPasswordEnabled().then(setRevealPw).catch(()=>{});},[]);
+  const toggleSecret=async()=>{
+    if(!editing||!host) return;
+    if(!revealPw){
+      setErr(t('请先在设置 → 安全中开启「查看已保存的密码」'));
+      return;
+    }
+    if(showSecret){setShowSecret(false);return;}
+    if(secretLoading)return;
+    setSecretLoading(true);setErr('');
+    try{
+      const pw=await getHostPassword(host.id);
+      setSecret(pw);setShowSecret(true);
+    }catch(e){setErr(String(e&&e.message||e));}
+    finally{setSecretLoading(false);}
+  };
   const groupRef=useRef(null);
   useEffect(()=>{
     if(!groupOpen)return;
@@ -3892,7 +4554,14 @@ function NewHostModal({onClose,onSaved,host,mode,onCreated}){
                     onChange={i=>setAuthMethod(i===0?'password':i===1?'key':'agent')}/></div>
                 {authMethod==='password'?
                   <div className="nh-row"><span className="lbl">密码</span>
-                    <div className="nh-in"><input type="password" value={secret} onChange={e=>setSecret(e.target.value)} placeholder={editing?'留空则不修改':'留空可在连接时输入'}/></div></div>
+                    <div className="nh-in nh-pw">
+                      <input type={showSecret?'text':'password'} value={secret} onChange={e=>setSecret(e.target.value)} placeholder={editing?'留空则不修改':'留空可在连接时输入'} autoComplete="off"/>
+                      {revealPw&&editing&&host?.hasSecret&&<button type="button" className={'nh-eye'+(showSecret?' on':'')} onClick={toggleSecret}
+                        title={showSecret?t('隐藏密码'):t('显示密码')}
+                        aria-label={showSecret?t('隐藏密码'):t('显示密码')} disabled={secretLoading}>
+                        <Ic n={showSecret?'EyeOff':'Eye'} size={14} sw={1.9}/>
+                      </button>}
+                    </div></div>
                   :authMethod==='key'?<div className="nh-row"><span className="lbl">私钥文件</span>
                     <div className="nh-path-row">
                       <div className="nh-in"><input value={keyPath} onChange={e=>setKeyPath(e.target.value)} placeholder="留空则使用 ~/.ssh/id_ed25519 或 id_rsa"/></div>
@@ -4440,7 +5109,8 @@ function Ports(){
 }
 
 /* ══ 右键菜单 ══════════════════════════════════════ */
-function ContextMenu({host,x,y,onClose,onOpen,onEdit,onDelete,onSftp,onCopySsh,onMove}){
+function ContextMenu({host,x,y,onClose,onOpen,onEdit,onDelete,onSftp,onCopySsh,onMove,onSplit,onMonitor,onFavorite,onCopyInfo,onDuplicate,favorite=false}){
+  const t=useT();
   const W=252,H=430;
   const left=Math.max(8,Math.min(x,window.innerWidth-W-8));
   const top=Math.max(8,Math.min(y,window.innerHeight-H-8));
@@ -4454,15 +5124,15 @@ function ContextMenu({host,x,y,onClose,onOpen,onEdit,onDelete,onSftp,onCopySsh,o
     <div className="ctx-scrim" onMouseDown={onClose} onContextMenu={e=>{e.preventDefault();onClose();}}>
       <div className="ctx" style={{left,top}} onMouseDown={e=>e.stopPropagation()}>
         <Item ic={I.term} label="打开终端" k="Enter" on={()=>onOpen(host.id)}/>
-        <Item ic={I.split} label="在新标签分屏打开" on={()=>onOpen(host.id)}/>
+        <Item ic={I.split} label="在新标签分屏打开" on={()=>onSplit&&onSplit(host)}/>
         <Item ic={I.folder} label="打开 SFTP 文件" on={()=>onSftp()}/>
-        <Item ic={I.monitor} label="查看监控"/>
+        <Item ic={I.monitor} label="查看监控" on={()=>onMonitor&&onMonitor(host)}/>
         <div className="ctx-sep"/>
         <Item ic={I.pencil} label="编辑" k="E" on={()=>onEdit(host)}/>
-        <Item ic={I.star} label="收藏主机" k="F"/>
+        <Item ic={I.star} label={favorite?t('取消收藏'):'收藏主机'} k="F" on={()=>onFavorite&&onFavorite(host)}/>
         <Item ic={I.copy} label="复制 SSH 命令" on={()=>onCopySsh&&onCopySsh(host)}/>
-        <Item ic={I.info} label="复制主机信息"/>
-        <Item ic={I.dup} label="复制为新主机"/>
+        <Item ic={I.info} label="复制主机信息" on={()=>onCopyInfo&&onCopyInfo(host)}/>
+        <Item ic={I.dup} label="复制为新主机" on={()=>onDuplicate&&onDuplicate(host)}/>
         <Item ic={I.move} label="移动到分组…" on={()=>onMove&&onMove(host)}/>
         <div className="ctx-sep"/>
         <Item ic={I.trash} label="删除" k="Del" danger on={()=>onDelete&&onDelete(host)}/>
@@ -4537,12 +5207,21 @@ function App(){
   useEffect(()=>{try{localStorage.setItem('charon.closeBehavior',closeBehavior);}catch{}},[closeBehavior]);
   const [startupTabs,setStartupTabs]=useState(()=>pref('charon.startupTabs','restore')==='empty'?'empty':'restore');
   useEffect(()=>{try{localStorage.setItem('charon.startupTabs',startupTabs);}catch{}},[startupTabs]);
+  const [termPrefs,setTermPrefs]=useState(()=>{
+    try{
+      const raw=JSON.parse(localStorage.getItem('charon.term.prefs')||'{}');
+      return {...TERM_DEFAULT_PREFS,...(raw&&typeof raw==='object'?raw:{})};
+    }catch{return TERM_DEFAULT_PREFS;}
+  });
+  useEffect(()=>{try{localStorage.setItem('charon.term.prefs',JSON.stringify(termPrefs));}catch{}},[termPrefs]);
   const requestClose=()=>{
     if(closeBehavior==='minimize'){hideWindow();return;}
     if(closeBehavior==='exit'){quitApp();return;}
     setCloseAsk(true);
   };
-  const [syncProv,setSyncProv]=useState(1);
+  const [syncProv,setSyncProv]=useState(()=>{ const v=Number(pref('charon.syncProv','1')); return v===0||v===1||v===2?v:1; });
+  useEffect(()=>{ try{ localStorage.setItem('charon.syncProv',String(syncProv)); }catch{} },[syncProv]);
+  const [transferQueue,setTransferQueue]=useState([]);
   const [modalSec,setModalSec]=useState('基础');
   const [pane,setPane]=useState('监控');
   const [panelShow,setPanelShow]=useState(true);
@@ -4551,6 +5230,13 @@ function App(){
   const [trusted,setTrusted]=useState([]);
   const [offline,setOffline]=useState([]);
   const [sessions,setSessions]=useState({});
+  const [quickCommands,setQuickCommands]=useState([]);
+  const [snippets,setSnippets]=useState([]);
+  const [commandHistory,setCommandHistory]=useState([]);
+  const [favs,setFavs]=useState([]);
+  const [dangerReq,setDangerReq]=useState(null);
+  const [confirmDanger,setConfirmDanger]=useState(true);
+  const [splitReq,setSplitReq]=useState(null);
   const [termContext,setTermContext]=useState(null);
   useEffect(()=>{ setTermContext(null); },[active]);
   const connectingRef=useRef(false);
@@ -4606,6 +5292,74 @@ function App(){
     if((host.authMethod||'password')==='key'&&host.keyPath) cmd+=` -i "${host.keyPath}"`;
     cmd+=` ${host.user}@${host.ip}`;
     copyText(cmd).then(()=>flash('SSH 命令已复制')).catch(e=>flash(String(e&&e.message||e)));
+  };
+  const reloadQuick=async()=>{ try{ setQuickCommands(await listQuickCommands()); }catch(e){ console.error('load quick commands',e); } };
+  const reloadSnippets=async()=>{ try{ setSnippets(await listSnippets()); }catch(e){ console.error('load snippets',e); } };
+  const reloadHistory=async()=>{ try{ setCommandHistory(await listCommandHistory(30)); }catch(e){ console.error('load history',e); } };
+  const reloadFavs=async()=>{ try{ setFavs(await listHostFavorites()); }catch(e){ console.error('load favorites',e); } };
+  const riskyCommand=c=>/rm\s+-|prune|systemctl\s+restart|reboot|shutdown|drop\s+table|truncate|kill\s+-9|format\s+[a-z]:/i.test(c||'');
+  const runCommandNow=async(cmd,label)=>{
+    const base=(active||'').split('~')[0];
+    const sid=sessions[base];
+    if(!sid){ flash(t('请先打开一个终端会话')); return false; }
+    try{
+      await sshWrite(sid,String(cmd||'').replace(/\r?\n/g,'\r')+'\r');
+    }catch(e){ flash(String(e&&e.message||e)); return false; }
+    try{
+      const host=byId(base);
+      const rec=await addCommandHistory(cmd,base,host?.name||'本地终端');
+      setCommandHistory(h=>[rec,...h].slice(0,30));
+    }catch(e){ console.error('record history failed',e); }
+    flash('已发送到当前会话');
+    return true;
+  };
+  const requestRun=(cmd,label)=>{
+    const base=(active||'').split('~')[0];
+    if(!sessions[base]){ flash(t('请先打开一个终端会话')); return false; }
+    if(confirmDanger!==false&&riskyCommand(cmd)){ setDangerReq({name:label||'命令',cmd}); return true; }
+    void runCommandNow(cmd,label);
+    return true;
+  };
+  useEffect(()=>{ void reloadQuick();void reloadSnippets();void reloadHistory();void reloadFavs(); },[]);
+  useEffect(()=>{ getConfirmDangerousEnabled().then(setConfirmDanger).catch(()=>{}); },[]);
+  const toggleConfirmDanger=async v=>{
+    try{ await setConfirmDangerousEnabled(v); setConfirmDanger(v); }
+    catch(e){ flash(String(e&&e.message||e)); }
+  };
+  const toggleFavorite=async host=>{
+    const id=String(host.id);
+    const has=favs.includes(id);
+    try{
+      await setHostFavorite(id,!has);
+      setFavs(v=>has?v.filter(x=>x!==id):[...v,id]);
+      flash(has?'已取消收藏':'已收藏');
+    }catch(e){flash(String(e&&e.message||e));}
+  };
+  const copyHostInfo=async host=>{
+    const info=[`name: ${host.name}`,`address: ${host.user}@${host.ip}${host.port&&Number(host.port)!==22?':'+host.port:''}`,
+      `protocol: ${host.protocol||'ssh'}`,`group: ${host.group||'未分组'}`,host.tags?`tags: ${host.tags}`:'',
+      host.osName?`os: ${host.osName}`:''].filter(Boolean).join('\n');
+    try{ await copyText(info);flash('主机信息已复制'); }catch(e){flash(String(e&&e.message||e));}
+  };
+  const duplicateHost=async host=>{
+    try{
+      const h=await createHost({name:(host.name||host.ip)+' 副本',host:host.ip,port:host.port,username:host.user,
+        protocol:host.protocol||'ssh',authMethod:host.authMethod||'password',keyPath:host.keyPath||'',
+        jumpHostId:host.jumpHostId||'',group:host.group||'',tags:host.tags||'',note:host.note||''});
+      await reloadHosts();
+      flash('已复制为新主机 · '+h.name);
+    }catch(e){flash(String(e&&e.message||e));}
+  };
+  const openHostMonitor=async host=>{
+    setPane('监控');setPanelShow(true);
+    await openHost(host.id);
+  };
+  const openSplit=async host=>{
+    const id=String(host.id);
+    const other=ALL.find(x=>x.id!==id&&x.status==='live')||ALL.find(x=>x.id!==id);
+    setSplitReq({base:id,alt:other?.id||null,n:Date.now()});
+    if(tabs.some(x=>x.split('~')[0]===id)) openNow(id);
+    else await openHost(id);
   };
   const openMoveHost=host=>{setMenu(null);setMoveTarget(host);};
   useEffect(()=>{
@@ -4852,12 +5606,8 @@ function App(){
     if(!nt.some(x=>x.split('~')[0]===base)) dropSession(base);
     if(!nt.length) setView('grid');
   };
-  const removeHost=async h=>{
-    setMenu(null);
-    setDeleteHostTarget(h);
-  };
-  const confirmRemoveHost=async()=>{
-    const h=deleteHostTarget; if(!h)return;
+  const deleteHostNow=async h=>{
+    if(!h)return;
     try{
       await deleteHost(h.id);
       setTabs(t=>t.filter(x=>x.split('~')[0]!==h.id));
@@ -4867,10 +5617,26 @@ function App(){
       flash('主机已删除'+(rows&&rows.length?'':'（列表为空）'));
     }catch(e){flash(String(e&&e.message||e));}
   };
+  const removeHost=async h=>{
+    setMenu(null);
+    if(confirmDanger===false){ void deleteHostNow(h); return; }
+    setDeleteHostTarget(h);
+  };
+  const confirmRemoveHost=async()=>{ await deleteHostNow(deleteHostTarget); };
   const onHostSaved=async msg=>{
     await reloadHosts();
     flash(msg);
   };
+  const cancelTransfer=async id=>{
+    const item=transferQueue.find(x=>x.id===id);
+    if(!item) return;
+    if(item.state==='queued'){ setTransferQueue(q=>q.map(x=>x.id===id?{...x,state:'canceled'}:x)); return; }
+    if(item.state==='running'){
+      try{ await sftpCancel(id); }catch{}
+      setTransferQueue(q=>q.map(x=>x.id===id?{...x,state:'canceled',error:''}:x));
+    }
+  };
+  const clearTransfers=()=>setTransferQueue(q=>q.filter(x=>x.state==='running'||x.state==='queued'));
 
   return (
     <div className="stage">
@@ -4885,14 +5651,14 @@ function App(){
           syncProv={syncProv}
           onOpenSync={()=>{setModalSec('云同步');setModal('settings');}}
           theme={theme} onTheme={()=>setTheme(t=>t==='dark'?'light':'dark')}
-          onAI={openAI} aiOpen={view==='term'&&panelShow&&pane==='AI'}
           offline={offline} rec={rec}
           onReconnect={id=>{setOffline(v=>v.filter(x=>x!==id.split('~')[0]));flash('已重新连接 · '+byId(id.split('~')[0])?.name);}}
           onDuplicate={dupTab}
           onCloseOthers={id=>{setTabs([id]);setActive(id);}}
           onCloseAll={()=>{setTabs([]);setActive(null);setView('grid');}}
           onReorder={reorderTabs}
-          onOpenSftp={()=>setNav('sftp')} onRequestClose={requestClose}/>
+          onOpenSftp={()=>setNav('sftp')} onRequestClose={requestClose}
+          transferQueue={transferQueue} onCancelTransfer={cancelTransfer} onClearTransfers={clearTransfers}/>
         <div className="shell">
           <Sidebar nav={nav} setNav={k=>{setNav(k);if(k==='hosts')setView('grid');}}
             onSearch={()=>setPalette(true)}
@@ -4903,10 +5669,10 @@ function App(){
                  onGroupsChanged={reloadHosts}
                  onMove={moveHost}
                  onNewHost={()=>{setEditHost(null);setModal('new');}}/>
-              :((active||'').split('~')[0]==='sftp-nas'?<Sftp/>:<Workspace active={active} onInfo={setInfoHost}
+              :((active||'').split('~')[0]==='sftp-nas'?<Sftp transferQueue={transferQueue} setTransferQueue={setTransferQueue}/>:<Workspace active={active} onInfo={setInfoHost}
                  pane={pane} setPane={setPane} show={panelShow} setShow={setPanelShow}
                  offline={offline} rec={rec} recStart={recStart} onRec={toggleRec}
-                 sessions={sessions} theme={theme} termContext={termContext} onTermContext={setTermContext}
+                 sessions={sessions} theme={theme} termPrefs={termPrefs} termContext={termContext} onTermContext={setTermContext}
                  onSessionClosed={sessionId=>{
                    if((sessionId||'').startsWith('local~')) return;
                    const hostId=(sessionId||'').split('~')[0];
@@ -4923,11 +5689,14 @@ function App(){
                    if(host) setConnectHost(host);
                  }}
                  onAuditInput={(hostId,hostName,sessionId,data)=>recordAudit({hostId,hostName,sessionId,direction:'in',data})}
-                 onAISettings={()=>{setModalSec('Agent');setModal('settings');}}/>))}
+                 onAISettings={()=>{setModalSec('Agent');setModal('settings');}}
+                 splitRequest={splitReq} onSplitHandled={()=>setSplitReq(null)}
+                 quickCommands={quickCommands} history={commandHistory} onRunCommand={requestRun}/>))}
             {nav==='ports'&&<Ports/>}
-            {nav==='sftp'&&<Sftp/>}
-            {nav==='snippets'&&<Snippets/>}
-            {nav==='cmds'&&<QuickCmds/>}
+            {nav==='sftp'&&<Sftp transferQueue={transferQueue} setTransferQueue={setTransferQueue}/>}
+            {nav==='snippets'&&<Snippets items={snippets} onChanged={reloadSnippets} onRun={requestRun}/>}
+            {nav==='cmds'&&<QuickCmds items={quickCommands} onChanged={reloadQuick} onRun={requestRun}/>}
+            {nav==='agent'&&<AgentPage onAISettings={()=>{setModalSec('Agent');setModal('settings');}}/>}
             {nav==='logs'&&<Logs onExport={exportAudit}/>}
             {nav==='sync'&&<Sync onHostsChanged={reloadHosts}/>}
             {nav==='keys'&&<Keys/>}
@@ -4936,7 +5705,9 @@ function App(){
         {modal==='settings'&&<SettingsModal onClose={()=>setModal(null)} lang={lang} setLang={setLang}
           initialSec={modalSec} syncProv={syncProv} setSyncProv={setSyncProv}
           closeBehavior={closeBehavior} setCloseBehavior={setCloseBehavior}
-          startupTabs={startupTabs} setStartupTabs={setStartupTabs}/>}
+          startupTabs={startupTabs} setStartupTabs={setStartupTabs}
+          termPrefs={termPrefs} setTermPrefs={setTermPrefs}
+          confirmDanger={confirmDanger} onChangeConfirmDanger={toggleConfirmDanger} onToast={flash}/>}
         {(modal==='new'||modal==='edit'||modal==='direct')&&<NewHostModal host={modal==='edit'?editHost:null}
           mode={modal==='direct'?'direct':undefined}
           onCreated={h=>{setModal(null);setEditHost(null);openHost(h.id);}}
@@ -4976,7 +5747,16 @@ function App(){
         {menu&&<ContextMenu {...menu} onClose={()=>setMenu(null)}
           onOpen={openHost} onEdit={h=>{setEditHost(h);setModal('edit');}}
           onDelete={removeHost} onSftp={()=>{setMenu(null);setNav('sftp');}}
-          onCopySsh={copySshCommand} onMove={openMoveHost}/>}
+          onCopySsh={copySshCommand} onMove={openMoveHost}
+          favorite={favs.includes(String(menu.host.id))}
+          onSplit={h=>{setMenu(null);void openSplit(h);}}
+          onMonitor={h=>{setMenu(null);void openHostMonitor(h);}}
+          onFavorite={h=>{setMenu(null);void toggleFavorite(h);}}
+          onCopyInfo={h=>{setMenu(null);void copyHostInfo(h);}}
+          onDuplicate={h=>{setMenu(null);void duplicateHost(h);}}/>}
+        {dangerReq&&<DangerModal name={dangerReq.name} cmd={dangerReq.cmd}
+          onCancel={()=>setDangerReq(null)}
+          onConfirm={()=>{const d=dangerReq;setDangerReq(null);void runCommandNow(d.cmd,d.name);}}/>}
         {moveTarget&&<MoveHostModal host={moveTarget} onClose={()=>setMoveTarget(null)}
           onMoved={g=>{setMoveTarget(null);reloadHosts().then(()=>flash('已移动到 '+g));}}/>}
         </LangCtx.Provider>

@@ -1,17 +1,83 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState, type MutableRefObject } from "react";
 import { FitAddon } from "@xterm/addon-fit";
 import { SearchAddon } from "@xterm/addon-search";
 import { WebLinksAddon } from "@xterm/addon-web-links";
 import { Terminal, type ITheme } from "@xterm/xterm";
 import "@xterm/xterm/css/xterm.css";
 import { copyText, localSnapshot, openExternal, readClipboard, sshResize, sshWrite } from "./native";
+import { getTermTheme } from "./termThemes";
 import { attachSession, attachStatus, initSshBus } from "./sshBus";
 
 function cssValue(styles: CSSStyleDeclaration, name: string, fallback: string): string {
   return styles.getPropertyValue(name).trim() || fallback;
 }
 
-function terminalTheme(theme: string): ITheme {
+export type TerminalAppearance = {
+  theme: string;
+  followAppTheme: boolean;
+  fontFamily: string;
+  fontWeight: string;
+  fontSize: number;
+  lineHeight: number;
+  cursorStyle: "bar" | "block" | "underline";
+  cursorBlink: boolean;
+  scrollback: number;
+  copyOnSelect: boolean;
+  pasteConfirm: boolean;
+  bell: boolean;
+};
+
+const DEFAULT_APPEARANCE: TerminalAppearance = {
+  theme: "charon",
+  followAppTheme: false,
+  fontFamily: "JetBrains Mono",
+  fontWeight: "400",
+  fontSize: 13.5,
+  lineHeight: 1.25,
+  cursorStyle: "bar",
+  cursorBlink: true,
+  scrollback: 10000,
+  copyOnSelect: false,
+  pasteConfirm: true,
+  bell: false,
+};
+
+function effectiveTermTheme(appearance: TerminalAppearance): string {
+  return appearance.followAppTheme ? "charon" : (appearance.theme || "charon");
+}
+
+function playBell(audioRef: MutableRefObject<AudioContext | null>) {
+  try {
+    const Ctor = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+    if (!Ctor) return;
+    const ctx = audioRef.current || new Ctor();
+    audioRef.current = ctx;
+    if (ctx.state === "suspended") void ctx.resume();
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = "sine";
+    osc.frequency.value = 880;
+    gain.gain.setValueAtTime(0.0001, ctx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.08, ctx.currentTime + 0.012);
+    gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + 0.12);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start();
+    osc.stop(ctx.currentTime + 0.14);
+  } catch {
+    // Audio may be blocked until the first user gesture; bell is best-effort.
+  }
+}
+
+function fontStack(family: string): string {
+  const parts = String(family || "JetBrains Mono")
+    .split(",")
+    .map((part) => part.trim())
+    .filter(Boolean);
+  return `${parts.map((part) => `'${part.replace(/'/g, "")}'`).join(", ")}, 'JetBrains Mono', monospace`;
+}
+
+function dynamicTheme(theme: string): ITheme {
   const win = document.querySelector(".win");
   const styles = getComputedStyle(win ?? document.documentElement);
   const dark = theme !== "light";
@@ -40,27 +106,57 @@ function terminalTheme(theme: string): ITheme {
   };
 }
 
+function terminalTheme(appTheme: string, termTheme: string): ITheme {
+  const preset = getTermTheme(termTheme);
+  if (!preset || preset.dynamic) return dynamicTheme(appTheme);
+  const c = preset.colors;
+  return {
+    background: preset.bg,
+    foreground: preset.fg,
+    cursor: preset.cursor,
+    cursorAccent: preset.bg,
+    selectionBackground: preset.selection,
+    black: c[0], red: c[1], green: c[2], yellow: c[3],
+    blue: c[4], magenta: c[5], cyan: c[6], white: c[7],
+    brightBlack: c[8], brightRed: c[9], brightGreen: c[10], brightYellow: c[11],
+    brightBlue: c[12], brightMagenta: c[13], brightCyan: c[14], brightWhite: c[15],
+  };
+}
+
 export default function XtermSession({
   sessionId,
   theme,
+  appearance = DEFAULT_APPEARANCE,
   onClosed,
   onInput,
   broadcast,
   search,
   onSearchResults,
   onContext,
+  t,
 }: {
   sessionId: string;
   theme: string;
+  appearance?: TerminalAppearance;
   onClosed?: () => void;
   onInput?: (data: string) => void;
   broadcast?: (data: string) => void;
   search?: { q: string; step: number } | null;
   onSearchResults?: (count: number, index: number) => void;
   onContext?: (ctx: { selection: string; visible: string }) => void;
+  t?: (s: string) => string;
 }) {
+  const tr = t || ((s: string) => s);
+  const [pasteAsk, setPasteAsk] = useState<string | null>(null);
+  const appearanceRef = useRef(appearance);
+  appearanceRef.current = appearance;
+  const tRef = useRef(tr);
+  tRef.current = tr;
+  const bellAtRef = useRef(0);
+  const audioRef = useRef<AudioContext | null>(null);
   const hostRef = useRef<HTMLDivElement>(null);
   const fitRef = useRef<HTMLDivElement>(null);
+  const fitAddonRef = useRef<FitAddon | null>(null);
   const termRef = useRef<Terminal | null>(null);
   const searchAddonRef = useRef<SearchAddon | null>(null);
   const searchRef = useRef(search);
@@ -87,7 +183,9 @@ export default function XtermSession({
     let searchDisposable: { dispose: () => void } | null = null;
     let selectionDisposable: { dispose: () => void } | null = null;
     let writeDisposable: { dispose: () => void } | null = null;
+    let bellDisposable: { dispose: () => void } | null = null;
     let contextHandler: ((event: MouseEvent) => void) | null = null;
+    let selectHandler: ((event: MouseEvent) => void) | null = null;
     let refitTimer: ReturnType<typeof setTimeout> | null = null;
     let contextTimer: ReturnType<typeof setTimeout> | null = null;
     let closed = false;
@@ -96,18 +194,22 @@ export default function XtermSession({
       await initSshBus();
       if (disposed || !hostRef.current) return;
 
+      const initial = appearance ?? DEFAULT_APPEARANCE;
       term = new Terminal({
-        fontFamily: "'JetBrains Mono', 'Cascadia Mono', monospace",
-        fontSize: 13.5,
-        lineHeight: 1.25,
+        fontFamily: fontStack(initial.fontFamily),
+        fontWeight: (Number(initial.fontWeight) || 400) as 400 | 300 | 500 | 600 | 700,
+        fontSize: initial.fontSize,
+        lineHeight: initial.lineHeight,
         letterSpacing: 0,
-        cursorBlink: true,
-        scrollback: 5000,
-        theme: terminalTheme(theme),
+        cursorBlink: initial.cursorBlink,
+        cursorStyle: initial.cursorStyle,
+        scrollback: Number(initial.scrollback) || 10000,
+        theme: terminalTheme(theme, effectiveTermTheme(initial)),
         allowTransparency: false,
       });
       fit = new FitAddon();
       term.loadAddon(fit);
+      fitAddonRef.current = fit;
       term.open(fitRef.current || hostRef.current);
       termRef.current = term;
       term.loadAddon(
@@ -130,10 +232,15 @@ export default function XtermSession({
         }
       }
 
-      const paste = async () => {
+      const requestPaste = async () => {
         try {
           const text = await readClipboard();
-          if (text) term?.paste(text);
+          if (!text) return;
+          if (appearanceRef.current.pasteConfirm && /[\r\n]/.test(text)) {
+            setPasteAsk(text);
+            return;
+          }
+          term?.paste(text);
         } catch {
           // Clipboard access can be denied by the WebView; keep the terminal usable.
         }
@@ -154,7 +261,7 @@ export default function XtermSession({
         }
         if ((event.ctrlKey && event.shiftKey && key === "v") || (event.ctrlKey && key === "v") || (event.shiftKey && key === "insert")) {
           event.preventDefault();
-          void paste();
+          void requestPaste();
           return false;
         }
         return true;
@@ -165,11 +272,25 @@ export default function XtermSession({
           if (term?.hasSelection()) {
             copySelection();
           } else {
-            void paste();
+            void requestPaste();
           }
         };
         hostRef.current.addEventListener("contextmenu", contextHandler);
+        selectHandler = (event: MouseEvent) => {
+          if (event.button !== 0 || !appearanceRef.current.copyOnSelect) return;
+          const selection = term?.getSelection();
+          if (selection) void copyText(selection);
+        };
+        hostRef.current.addEventListener("mouseup", selectHandler);
       }
+
+      bellDisposable = term.onBell(() => {
+        if (!appearanceRef.current.bell) return;
+        const now = Date.now();
+        if (now - bellAtRef.current < 800) return;
+        bellAtRef.current = now;
+        playBell(audioRef);
+      });
 
       const fitReserved = () => {
         if (!fit || !term) return;
@@ -275,13 +396,16 @@ export default function XtermSession({
       searchDisposable?.dispose();
       selectionDisposable?.dispose();
       writeDisposable?.dispose();
+      bellDisposable?.dispose();
       unsubscribeData?.();
       unsubscribeStatus?.();
       if (hostRef.current && contextHandler) {
         hostRef.current.removeEventListener("contextmenu", contextHandler);
+        if (selectHandler) hostRef.current.removeEventListener("mouseup", selectHandler);
       }
       term?.dispose();
       termRef.current = null;
+      fitAddonRef.current = null;
       searchAddonRef.current = null;
     };
     // theme is applied in the effect below without rebuilding the terminal.
@@ -290,9 +414,40 @@ export default function XtermSession({
 
   useEffect(() => {
     if (termRef.current) {
-      termRef.current.options.theme = terminalTheme(theme);
+      termRef.current.options.theme = terminalTheme(theme, effectiveTermTheme(appearance));
     }
-  }, [theme]);
+  }, [theme, appearance.theme, appearance.followAppTheme]);
+
+  useEffect(() => {
+    const term = termRef.current;
+    if (!term) return;
+    term.options.fontFamily = fontStack(appearance.fontFamily);
+    term.options.fontWeight = (Number(appearance.fontWeight) || 400) as 300 | 400 | 500 | 600 | 700;
+    term.options.fontSize = appearance.fontSize;
+    term.options.lineHeight = appearance.lineHeight;
+    term.options.cursorStyle = appearance.cursorStyle;
+    term.options.cursorBlink = appearance.cursorBlink;
+    term.options.scrollback = Number(appearance.scrollback) || 10000;
+    const refit = () => {
+      if (termRef.current !== term) return;
+      try {
+        fitAddonRef.current?.fit();
+        void sshResize(sessionId, term.cols, term.rows);
+      } catch {
+        // Ignore transient zero-size measurements.
+      }
+    };
+    refit();
+    void document.fonts.ready.then(refit);
+  }, [
+    appearance.fontFamily,
+    appearance.fontWeight,
+    appearance.fontSize,
+    appearance.lineHeight,
+    appearance.cursorStyle,
+    appearance.cursorBlink,
+    appearance.scrollback,
+  ]);
 
   useEffect(() => {
     const addon = searchAddonRef.current;
@@ -313,6 +468,51 @@ export default function XtermSession({
   return (
     <div className="xterm-host" ref={hostRef}>
       <div className="xterm-fit" ref={fitRef} />
+      {pasteAsk !== null && (
+        <div
+          className="paste-scrim"
+          onMouseDown={() => {
+            setPasteAsk(null);
+            termRef.current?.focus();
+          }}
+        >
+          <div className="paste-ask" role="dialog" aria-modal="true" onMouseDown={(e) => e.stopPropagation()}>
+            <div className="paste-ask-t">{tRef.current("粘贴多行内容")}</div>
+            <div className="paste-ask-n">
+              {pasteAsk.split(/\r\n|\r|\n/).length} {tRef.current("行")}
+            </div>
+            <pre className="paste-ask-p">
+              {pasteAsk.split(/\r?\n/).slice(0, 4).join("\n")}
+              {pasteAsk.split(/\r\n|\r|\n/).length > 4 ? "\n…" : ""}
+            </pre>
+            <div className="paste-ask-acts">
+              <button
+                type="button"
+                className="setbtn"
+                autoFocus
+                onClick={() => {
+                  setPasteAsk(null);
+                  termRef.current?.focus();
+                }}
+              >
+                {tRef.current("取消")}
+              </button>
+              <button
+                type="button"
+                className="btn primary"
+                onClick={() => {
+                  const text = pasteAsk;
+                  setPasteAsk(null);
+                  termRef.current?.paste(text);
+                  requestAnimationFrame(() => termRef.current?.focus());
+                }}
+              >
+                {tRef.current("粘贴")}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

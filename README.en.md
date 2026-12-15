@@ -18,7 +18,7 @@ an AI assistant and remote monitoring — all inside a single native window.
 ![React](https://img.shields.io/badge/React-18-61DAFB?style=flat-square&logo=react&logoColor=black)
 ![TypeScript](https://img.shields.io/badge/TypeScript-5.9-3178C6?style=flat-square&logo=typescript&logoColor=white)
 ![Windows](https://img.shields.io/badge/Windows-10%20%2F%2011-0078D4?style=flat-square&logo=windows&logoColor=white)
-![Version](https://img.shields.io/badge/version-0.7.9-2EA44F?style=flat-square)
+![Version](https://img.shields.io/badge/version-0.8.6-2EA44F?style=flat-square)
 
 </div>
 
@@ -30,6 +30,10 @@ an AI assistant and remote monitoring — all inside a single native window.
 > encrypted vaults, and review the code and network behavior in your own environment first.
 
 ![Charon host overview](assets/charon-overview-en.png)
+
+![Charon AI assistant](assets/charon-ai-en.png)
+
+![Charon terminal themes and font settings](assets/charon-themes-en.png)
 
 ## Why Charon
 
@@ -59,13 +63,15 @@ Charon tries to be both:
 | **Jump hosts** | Multi-hop ProxyJump (up to 8 hops); every hop and the target verify host keys separately and use their own saved credentials |
 | **Terminal** | xterm.js, 256 colors, split panes (horizontal / vertical), broadcast input, scrollback, reconnect and auto-reconnect |
 | **Local shells** | Open Windows PowerShell or Command Prompt from the new-tab menu with a real PTY, managed alongside SSH tabs |
-| **Terminal UX** | Copy/paste shortcuts, right-click copy or paste, clickable links, `Ctrl+F` find, command-block copy; wheel-scrollable tab bar with auto-reveal for new or active tabs |
+| **Terminal UX** | Copy/paste shortcuts, right-click copy or paste, copy-on-select, multiline paste confirmation, terminal bell, clickable links, `Ctrl+F` find, command-block copy; wheel-scrollable tab bar with auto-reveal for new or active tabs |
+| **Terminal appearance** | 13 popular dark/light palettes (Charon, Solarized, Dracula, Nord, One Dark, Tokyo Night, Catppuccin, GitHub, Gruvbox; four light), optional follow-app-theme mode; font, weight, size, line-height, cursor style and blink applied live and persisted |
 | **SFTP** | Real local and remote browsing, upload/download, transfer queue, progress, cancel, mkdir/rename/delete; remote text editing and copy/cut/paste; the right panel browses the active host directly |
 | **Port forwarding** | Local, remote and dynamic SOCKS5; rules persist and show live status |
 | **Session audit** | Record input/output and session events, export JSON audit logs, with a sensitive-data warning |
 | **Encrypted sync** | AES-256-GCM + Argon2id vault; local file, WebDAV and GitHub Gist providers |
 | **Conflict merge** | Keep local / take remote / merge field by field; secrets are never part of the sync payload |
-| **AI assistant** | OpenAI-compatible providers, streaming output, connection test; API keys stay in Windows Credential Manager |
+| **AI assistant** | Dedicated AI assistant page with conversation list and model switching, sharing one conversation with the terminal Agent panel; streaming output, multiple providers and connection tests. API keys stay in Windows Credential Manager |
+| **Quick commands & snippets** | Quick commands, command history and snippets stored and executed for real; snippet variable substitution and multiline text; favorite hosts, copy SSH command, copy host info, duplicate host and move to group |
 | **Docker** | Run `docker ps` over SSH, start/stop/restart containers, view logs, confirm risky actions |
 | **Monitoring** | CPU, memory, load, disk, network and uptime from Linux `/proc`; the host info dialog shows the real kernel and CPU model |
 | **Native experience** | Frameless rounded window, system tray, close-to-tray, launch at login, single instance, window-state restore, update checks |
@@ -140,10 +146,10 @@ pnpm tauri build
 Output:
 
 ```text
-src-tauri/target/release/bundle/nsis/Charon_0.7.9_x64-setup.exe
+src-tauri/target/release/bundle/nsis/Charon_0.8.6_x64-setup.exe
 ```
 
-The installer is also available from [GitHub Releases](https://github.com/JayLinton/Charon/releases/tag/v0.7.9).
+The installer is also available from [GitHub Releases](https://github.com/JayLinton/Charon/releases/tag/v0.8.6).
 
 ### First connection
 
@@ -230,6 +236,9 @@ The script keeps `package.json`, `Cargo.toml`, `Cargo.lock`, `tauri.conf.json` a
 - [x] Streaming AI chat, Docker, real monitoring
 - [x] Tray, launch at login, update checks
 - [x] Jump chains across SFTP / forwarding / monitoring / Docker
+- [x] Real quick commands / snippets / history / favorites and host context actions
+- [x] 13 terminal themes, follow-app-theme mode and terminal font/behavior settings
+- [x] Dedicated AI assistant page sharing conversations with the terminal Agent panel
 - [ ] SOCKS5 auth, forwarding port ranges, finer-grained permissions
 - [ ] Performance, accessibility and long-term stability
 - [ ] Trusted code signing and a public release channel

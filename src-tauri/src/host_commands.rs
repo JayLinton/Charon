@@ -6,6 +6,9 @@ use tauri::State;
 use crate::db::{self, HostDto, HostInput};
 use crate::secrets;
 
+const REVEAL_PASSWORD_SETTING: &str = "reveal_host_password";
+const CONFIRM_DANGEROUS_SETTING: &str = "confirm_dangerous_actions";
+
 pub struct DbState {
     pub db: Mutex<Connection>,
 }
@@ -79,6 +82,62 @@ pub fn save_host_secret(
     } else {
         secrets::set(&host_id.to_string(), &secret)
     }
+}
+
+#[tauri::command]
+pub fn get_reveal_password_enabled(state: State<'_, DbState>) -> Result<bool, String> {
+    let conn = lock(&state)?;
+    Ok(db::get_setting(&conn, REVEAL_PASSWORD_SETTING)?.as_deref() == Some("1"))
+}
+
+#[tauri::command]
+pub fn set_reveal_password_enabled(state: State<'_, DbState>, enabled: bool) -> Result<(), String> {
+    let conn = lock(&state)?;
+    db::set_setting(
+        &conn,
+        REVEAL_PASSWORD_SETTING,
+        if enabled { "1" } else { "0" },
+    )
+}
+
+#[tauri::command]
+pub fn get_confirm_dangerous_enabled(state: State<'_, DbState>) -> Result<bool, String> {
+    let conn = lock(&state)?;
+    Ok(db::get_setting(&conn, CONFIRM_DANGEROUS_SETTING)?
+        .as_deref()
+        .unwrap_or("1")
+        == "1")
+}
+
+#[tauri::command]
+pub fn set_confirm_dangerous_enabled(
+    state: State<'_, DbState>,
+    enabled: bool,
+) -> Result<(), String> {
+    let conn = lock(&state)?;
+    db::set_setting(
+        &conn,
+        CONFIRM_DANGEROUS_SETTING,
+        if enabled { "1" } else { "0" },
+    )
+}
+
+#[tauri::command]
+pub fn get_host_password(state: State<'_, DbState>, id: String) -> Result<String, String> {
+    let conn = lock(&state)?;
+    if db::get_setting(&conn, REVEAL_PASSWORD_SETTING)?.as_deref() != Some("1") {
+        return Err("请先在设置 → 安全中开启「查看已保存的密码」".into());
+    }
+    let host_id = id.parse::<i64>().map_err(|_| "无效的主机 id".to_string())?;
+    let host = db::get(&conn, host_id)?.ok_or_else(|| "主机不存在".to_string())?;
+    if host.auth_method != "password" {
+        return Err("该主机未使用密码认证".into());
+    }
+    let secret = secrets::get(&host.id)?.ok_or_else(|| "该主机没有保存密码".to_string())?;
+    if secret.is_empty() {
+        return Err("该主机没有保存密码".into());
+    }
+    Ok(secret)
 }
 
 #[tauri::command]

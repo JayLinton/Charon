@@ -21,6 +21,7 @@ mod local;
 mod local_shell;
 mod logging;
 mod monitor;
+mod p0;
 mod secrets;
 mod sftp;
 mod ssh;
@@ -193,6 +194,11 @@ pub fn run() {
             host_commands::delete_host,
             host_commands::reorder_hosts,
             host_commands::save_host_secret,
+            host_commands::get_reveal_password_enabled,
+            host_commands::set_reveal_password_enabled,
+            host_commands::get_confirm_dangerous_enabled,
+            host_commands::set_confirm_dangerous_enabled,
+            host_commands::get_host_password,
             groups::list_groups,
             groups::create_group,
             groups::rename_group,
@@ -261,7 +267,20 @@ pub fn run() {
             docker::docker_logs,
             monitor::monitor_stats,
             monitor::monitor_processes,
-            monitor::monitor_network
+            monitor::monitor_network,
+            p0::list_quick_commands,
+            p0::create_quick_command,
+            p0::update_quick_command,
+            p0::delete_quick_command,
+            p0::list_snippets,
+            p0::create_snippet,
+            p0::update_snippet,
+            p0::delete_snippet,
+            p0::list_command_history,
+            p0::add_command_history,
+            p0::clear_command_history,
+            p0::list_host_favorites,
+            p0::set_host_favorite
         ])
         .setup(|app| {
             if let Err(error) = logging::init(app.handle()) {
