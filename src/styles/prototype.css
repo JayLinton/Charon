@@ -1736,3 +1736,69 @@ select.cx-in{appearance:none;background-image:none;cursor:pointer}
 .agent-compose-foot .ai-send:hover{background:var(--cu-fill-2);color:#fff}
 .agent-model-menu{left:-8px;width:270px}
 
+
+/* Real runtime logs */
+.logpage .phead,.keypage .phead{margin-bottom:18px}
+.logtools{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:14px}
+.logsearch{display:flex;align-items:center;gap:8px;height:36px;width:290px;max-width:100%;padding:0 10px;border:1px solid transparent;border-radius:9px;background:var(--fill);transition:border-color .14s,background .14s}
+.logsearch:focus-within{border-color:var(--line);background:var(--hover)}
+.logsearch>svg{color:var(--fg-4);flex:none}
+.logsearch input{flex:1;min-width:0;border:0;background:transparent;color:var(--fg);font:inherit;font-size:12px}
+.logsearch input:focus{outline:none;box-shadow:none}
+.logsearch input::placeholder{color:var(--fg-4)}
+.loglevels button{padding:0 10px}
+.logcount{font-size:11.5px;color:var(--fg-4);white-space:nowrap}
+.logdanger{color:var(--err)!important}
+.logdanger:disabled{opacity:.4;cursor:default}
+.logcard.logreal{margin-bottom:10px}
+.logrow.real{height:auto;min-height:40px;align-items:flex-start;gap:12px;padding:9px 16px;line-height:1.6}
+.logrow.real .lt{width:132px;font-size:11px;padding-top:2px;white-space:nowrap}
+.logrow.real .lv{width:52px;font-size:10px;font-weight:600;padding-top:2px;letter-spacing:.04em}
+.logrow.real .lv.info{color:var(--fg-3)}
+.logrow.real .lm{flex:1;min-width:0;white-space:pre-wrap;word-break:break-word;font-size:12.5px;color:var(--fg-2);line-height:1.65}
+.logrow.real.err{background:rgba(255,69,58,.035)}
+.logempty{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;min-height:220px;padding:24px;text-align:center;color:var(--fg-3);font-size:13px}
+.logempty.small{min-height:120px;gap:6px;font-size:12.5px}
+.logempty .sub{font-size:11.5px;color:var(--fg-4);line-height:1.6;max-width:430px}
+.logempty>svg{color:var(--fg-4);margin-bottom:2px}
+.spinner{display:inline-block;width:15px;height:15px;border-radius:50%;border:2px solid var(--line);border-top-color:var(--cu);animation:spin .8s linear infinite}
+.logfoot{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:0 4px 24px;font-size:11px;color:var(--fg-4);line-height:1.6}
+.logfoot>svg{flex:none}
+.logerr,.keyerr{display:flex;align-items:center;gap:6px;padding:8px 10px;margin:0 0 12px;border:1px solid rgba(255,69,58,.18);border-radius:8px;background:rgba(255,69,58,.08);font-size:12px}
+.logerr>svg,.keyerr>svg{flex:none}
+
+/* Real SSH keys */
+.kstats{display:flex;align-items:center;gap:24px;padding:16px 20px;margin-bottom:18px;border:1px solid var(--line);border-radius:12px;background:var(--card);box-shadow:var(--card-sh)}
+.kstats>div{display:flex;flex-direction:column;gap:4px;padding-right:24px;border-right:1px solid var(--line);min-width:86px}
+.kstats>div:last-child{padding-right:0;border-right:0}
+.kstats .n{font-family:'JetBrains Mono',monospace;font-size:22px;font-weight:600;line-height:1.1;color:var(--fg)}
+.kstats .l{font-size:11px;color:var(--fg-4);white-space:nowrap}
+.keysec{margin-bottom:20px}
+.keysec-h{display:flex;align-items:baseline;gap:10px;margin:0 4px 8px}
+.keysec-h span{font-size:13px;font-weight:500;color:var(--fg-2)}
+.keysec-h em{font-style:normal;font-size:11.5px;color:var(--fg-4)}
+.keylist{border:1px solid var(--line);border-radius:12px;background:var(--card);box-shadow:var(--card-sh);overflow:hidden}
+.krow{display:flex;align-items:center;gap:14px;padding:14px 16px;border-top:1px solid var(--line)}
+.krow:first-child{border-top:none}
+.kicon{display:grid;place-items:center;flex:none;width:36px;height:36px;border-radius:10px;background:var(--fill);color:var(--fg-2)}
+.kicon.lock{color:var(--ok)}
+.kmain{display:flex;flex-direction:column;gap:4px;flex:1;min-width:0}
+.kname{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:13.5px;font-weight:500;color:var(--fg);line-height:1.4}
+.ktag{display:inline-flex;align-items:center;gap:3px;padding:2px 6px;border-radius:5px;background:var(--fill);color:var(--fg-3);font-size:10px;font-weight:400;line-height:1.5;white-space:nowrap}
+.ktag.enc{color:var(--ok)}
+.ktag.src.managed{color:var(--cu)}
+.ktag.src.system{color:var(--fg-3)}
+.kfp{font-family:'JetBrains Mono',monospace;font-size:11px;color:var(--fg-3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.kpath{font-size:11px;color:var(--fg-4);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.kacts{display:flex;align-items:center;gap:4px;flex:none}
+.kacts .btn.quiet{padding:0 8px;height:30px;font-size:11.5px}
+.icon-btn.danger:hover{background:rgba(255,69,58,.1);color:var(--err)}
+.kreadonly{padding:4px 8px;border-radius:6px;background:var(--fill);font-size:10.5px;color:var(--fg-4);white-space:nowrap}
+.pathpick{display:flex;align-items:center;gap:8px}
+.pathpick .p0-in{flex:1;min-width:0}
+.pathpick .btn{height:36px;white-space:nowrap}
+select.p0-in{appearance:none;padding-right:30px;background-image:linear-gradient(45deg,transparent 50%,var(--fg-4) 50%),linear-gradient(135deg,var(--fg-4) 50%,transparent 50%);background-position:calc(100% - 16px) 15px,calc(100% - 11px) 15px;background-size:5px 5px,5px 5px;background-repeat:no-repeat}
+@media (max-width:1120px){
+  .kstats{flex-wrap:wrap;gap:14px}
+  .kacts .btn.quiet span{display:none}
+}

@@ -1,5 +1,6 @@
 use crate::db;
 use crate::host_commands::DbState;
+use crate::logging;
 use crate::secrets;
 use crate::ssh::{connect_host_chain, resolve_jump_hosts, ClientHandler};
 use russh::{client, Disconnect};
@@ -57,7 +58,12 @@ pub fn create_forward_rule(
     input: db::ForwardRuleInput,
 ) -> Result<db::ForwardRuleDto, String> {
     let conn = db_state.db.lock().map_err(|_| "数据库繁忙".to_string())?;
-    db::create_forward_rule(&conn, &input)
+    let rule = db::create_forward_rule(&conn, &input)?;
+    logging::ok(format!(
+        "新建端口转发规则：{} · {}:{} → {}",
+        rule.id, rule.local_host, rule.local_port, rule.remote_host
+    ));
+    Ok(rule)
 }
 
 #[tauri::command]
@@ -70,7 +76,9 @@ pub async fn delete_forward_rule(
     let rule_id = id.parse::<i64>().map_err(|_| "无效的规则 id".to_string())?;
     stop_by_id(&app, &manager, rule_id);
     let conn = db_state.db.lock().map_err(|_| "数据库繁忙".to_string())?;
-    db::delete_forward_rule(&conn, rule_id)
+    db::delete_forward_rule(&conn, rule_id)?;
+    logging::warn(format!("删除端口转发规则：{rule_id}"));
+    Ok(())
 }
 
 #[tauri::command]
@@ -252,6 +260,7 @@ pub async fn start_forward(
             },
         );
     emit_status(&app, rule_id, "running", None);
+    logging::ok(format!("启动端口转发：{rule_id}"));
     Ok(())
 }
 
@@ -265,6 +274,7 @@ pub fn stop_forward(
     if !stop_by_id(&app, &manager, rule_id) {
         return Err("该规则未在运行".into());
     }
+    logging::ok(format!("停止端口转发：{rule_id}"));
     Ok(())
 }
 

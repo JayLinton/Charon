@@ -14,6 +14,7 @@ use tokio::sync::mpsc;
 
 use crate::db;
 use crate::host_commands::DbState;
+use crate::logging;
 use crate::secrets;
 
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(20);
@@ -1167,6 +1168,10 @@ pub async fn ssh_test(
         return Err("端口必须在 1-65535 之间".into());
     }
     let started = std::time::Instant::now();
+    logging::log(
+        "INFO",
+        format!("测试连接：{user}@{}:{port}（{method}）", host.trim()),
+    );
     let host = db::HostDto {
         id: "0".into(),
         name: "connection-test".into(),
@@ -1214,8 +1219,10 @@ pub async fn ssh_test(
         .disconnect(Disconnect::ByApplication, "", "en")
         .await;
     if ok {
+        logging::ok(format!("连接测试成功：{user}@{}:{port}", host.ip));
         Ok(format!("连接成功 · {} ms", started.elapsed().as_millis()))
     } else {
+        logging::warn(format!("连接测试认证失败：{user}@{}:{port}", host.ip));
         Err("认证失败，请检查凭据".into())
     }
 }
@@ -1285,7 +1292,21 @@ pub async fn ssh_connect(
     .await
     {
         Ok(chain) => chain,
-        Err(failure) => return Ok(failure),
+        Err(failure) => {
+            logging::warn(format!(
+                "SSH 连接失败：{}（{}@{}:{}）{}",
+                host.name,
+                host.user,
+                host.ip,
+                host.port,
+                failure
+                    .message
+                    .as_deref()
+                    .map(|m| format!(" · {m}"))
+                    .unwrap_or_default()
+            ));
+            return Ok(failure);
+        }
     };
     let target_session = chain.target;
     let jump_sessions = chain.jumps;
@@ -1340,6 +1361,18 @@ pub async fn ssh_connect(
     }
 
     let session_id = format!("{}~{}", host.id, uuid::Uuid::new_v4().simple());
+    logging::ok(format!(
+        "SSH 已连接：{}（{}@{}:{}，认证：{method}{}）",
+        host.name,
+        host.user,
+        host.ip,
+        host.port,
+        if jump_sessions.is_empty() {
+            ""
+        } else {
+            "，经跳板机"
+        }
+    ));
     let (tx, mut rx) = mpsc::unbounded_channel::<Command>();
     manager
         .sessions
@@ -1415,6 +1448,7 @@ pub async fn ssh_connect(
             match command {
                 Command::Write(data) => {
                     if let Err(error) = write_half.data(data.as_bytes()).await {
+                        logging::error(format!("SSH 写入失败（{write_session_id}）：{error}"));
                         let _ = write_app.emit(
                             "ssh://status",
                             SshStatusEvent {
@@ -1488,6 +1522,7 @@ pub fn ssh_disconnect(manager: State<'_, SshManager>, session_id: String) -> Res
         .map_err(|_| "会话管理器繁忙".to_string())?;
     if let Some(sender) = sessions.get(&session_id) {
         let _ = sender.send(Command::Close);
+        logging::log("INFO", format!("请求断开 SSH 会话：{session_id}"));
     }
     Ok(())
 }
@@ -1515,5 +1550,7 @@ pub fn ssh_trust_host_key(
         &key_type,
         &fingerprint,
         &public_key,
-    )
+    )?;
+    logging::ok(format!("已信任主机指纹：{}（{}）", host.name, key_type));
+    Ok(())
 }

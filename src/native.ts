@@ -1081,3 +1081,90 @@ export async function setHostFavorite(hostId: string, favorite: boolean): Promis
   requireDesktopP0("收藏主机");
   await invoke("set_host_favorite", { hostId, favorite });
 }
+
+export interface RuntimeLogEntry {
+  time: string;
+  level: string;
+  message: string;
+}
+
+export interface RuntimeLogPage {
+  entries: RuntimeLogEntry[];
+  total: number;
+  path: string;
+  maxBytes: number;
+}
+
+export interface RuntimeLogQuery {
+  level?: string;
+  search?: string;
+  limit?: number;
+}
+
+export async function readRuntimeLogs(query: RuntimeLogQuery = {}): Promise<RuntimeLogPage> {
+  if (!isTauri()) return { entries: [], total: 0, path: '', maxBytes: 2 * 1024 * 1024 };
+  return invoke<RuntimeLogPage>("logs_read", { query });
+}
+
+export async function clearRuntimeLogs(): Promise<void> {
+  requireDesktopP0("运行日志");
+  await invoke("logs_clear");
+}
+
+export async function exportRuntimeLogs(format: "txt" | "json"): Promise<string | null> {
+  requireDesktopP0("运行日志");
+  return invoke<string | null>("logs_export", { format });
+}
+
+export interface SshKeyInfo {
+  id: string;
+  name: string;
+  algorithm: string;
+  fingerprint: string;
+  publicKey: string;
+  comment: string;
+  encrypted: boolean;
+  source: "managed" | "system" | string;
+  path: string;
+  createdAt: string;
+  canDelete: boolean;
+}
+
+export async function listSshKeys(): Promise<SshKeyInfo[]> {
+  if (!isTauri()) return [];
+  return invoke<SshKeyInfo[]>("list_keys");
+}
+
+export async function generateSshKey(input: {
+  name: string;
+  algorithm?: "ed25519" | "rsa";
+  comment?: string;
+  passphrase?: string;
+}): Promise<SshKeyInfo> {
+  requireDesktopP0("生成密钥");
+  return invoke<SshKeyInfo>("generate_key", {
+    name: input.name,
+    algorithm: input.algorithm ?? "ed25519",
+    comment: input.comment ?? "",
+    passphrase: input.passphrase ?? "",
+  });
+}
+
+export async function importSshKey(path: string, name?: string, passphrase?: string): Promise<SshKeyInfo> {
+  requireDesktopP0("导入密钥");
+  return invoke<SshKeyInfo>("import_key", {
+    path,
+    name: name ?? "",
+    passphrase: passphrase ?? "",
+  });
+}
+
+export async function exportSshPublicKey(id: string): Promise<string> {
+  requireDesktopP0("复制公钥");
+  return invoke<string>("export_public_key", { id });
+}
+
+export async function deleteSshKey(id: string): Promise<void> {
+  requireDesktopP0("删除密钥");
+  await invoke("delete_key", { id });
+}

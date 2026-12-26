@@ -632,7 +632,7 @@ dependencies = [
 
 [[package]]
 name = "charon"
-version = "0.8.6"
+version = "0.8.8"
 dependencies = [
  "aes-gcm",
  "argon2",

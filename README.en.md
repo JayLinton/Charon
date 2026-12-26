@@ -18,7 +18,7 @@ an AI assistant and remote monitoring — all inside a single native window.
 ![React](https://img.shields.io/badge/React-18-61DAFB?style=flat-square&logo=react&logoColor=black)
 ![TypeScript](https://img.shields.io/badge/TypeScript-5.9-3178C6?style=flat-square&logo=typescript&logoColor=white)
 ![Windows](https://img.shields.io/badge/Windows-10%20%2F%2011-0078D4?style=flat-square&logo=windows&logoColor=white)
-![Version](https://img.shields.io/badge/version-0.8.6-2EA44F?style=flat-square)
+![Version](https://img.shields.io/badge/version-0.8.8-2EA44F?style=flat-square)
 
 </div>
 
@@ -72,6 +72,8 @@ Charon tries to be both:
 | **Conflict merge** | Keep local / take remote / merge field by field; secrets are never part of the sync payload |
 | **AI assistant** | Dedicated AI assistant page with conversation list and model switching, sharing one conversation with the terminal Agent panel; streaming output, multiple providers and connection tests. API keys stay in Windows Credential Manager |
 | **Quick commands & snippets** | Quick commands, command history and snippets stored and executed for real; snippet variable substitution and multiline text; favorite hosts, copy SSH command, copy host info, duplicate host and move to group |
+| **Runtime logs** | Logs startup, SSH connections and authentication, SFTP operations, port forwards and security changes; filter by level, search, copy/export TXT or JSON, clear, and rotate at 2 MB |
+| **SSH keys** | Generates real Ed25519 / RSA 4096 keys in the app-managed folder (optional passphrase), imports OpenSSH private keys, copies public keys/paths and deletes managed keys; shows system `~/.ssh` keys read-only |
 | **Docker** | Run `docker ps` over SSH, start/stop/restart containers, view logs, confirm risky actions |
 | **Monitoring** | CPU, memory, load, disk, network and uptime from Linux `/proc`; the host info dialog shows the real kernel and CPU model |
 | **Native experience** | Frameless rounded window, system tray, close-to-tray, launch at login, single instance, window-state restore, update checks |
@@ -146,10 +148,10 @@ pnpm tauri build
 Output:
 
 ```text
-src-tauri/target/release/bundle/nsis/Charon_0.8.6_x64-setup.exe
+src-tauri/target/release/bundle/nsis/Charon_0.8.8_x64-setup.exe
 ```
 
-The installer is also available from [GitHub Releases](https://github.com/JayLinton/Charon/releases/tag/v0.8.6).
+The installer is also available from [GitHub Releases](https://github.com/JayLinton/Charon/releases).
 
 ### First connection
 

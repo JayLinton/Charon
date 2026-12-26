@@ -4,6 +4,7 @@ use rusqlite::Connection;
 use tauri::State;
 
 use crate::db::{self, HostDto, HostInput};
+use crate::logging;
 use crate::secrets;
 
 const REVEAL_PASSWORD_SETTING: &str = "reveal_host_password";
@@ -97,7 +98,12 @@ pub fn set_reveal_password_enabled(state: State<'_, DbState>, enabled: bool) -> 
         &conn,
         REVEAL_PASSWORD_SETTING,
         if enabled { "1" } else { "0" },
-    )
+    )?;
+    logging::warn(format!(
+        "安全设置变更：查看已保存密码 = {}",
+        if enabled { "开启" } else { "关闭" }
+    ));
+    Ok(())
 }
 
 #[tauri::command]
@@ -119,7 +125,12 @@ pub fn set_confirm_dangerous_enabled(
         &conn,
         CONFIRM_DANGEROUS_SETTING,
         if enabled { "1" } else { "0" },
-    )
+    )?;
+    logging::warn(format!(
+        "安全设置变更：危险操作二次确认 = {}",
+        if enabled { "开启" } else { "关闭" }
+    ));
+    Ok(())
 }
 
 #[tauri::command]

@@ -18,7 +18,7 @@ Windows 上的现代化 SSH 客户端：真实终端、SFTP、端口转发、加
 ![React](https://img.shields.io/badge/React-18-61DAFB?style=flat-square&logo=react&logoColor=black)
 ![TypeScript](https://img.shields.io/badge/TypeScript-5.9-3178C6?style=flat-square&logo=typescript&logoColor=white)
 ![Windows](https://img.shields.io/badge/Windows-10%20%2F%2011-0078D4?style=flat-square&logo=windows&logoColor=white)
-![Version](https://img.shields.io/badge/version-0.8.6-2EA44F?style=flat-square)
+![Version](https://img.shields.io/badge/version-0.8.8-2EA44F?style=flat-square)
 
 </div>
 
@@ -66,6 +66,8 @@ Charon 想同时做到两边：
 | **冲突合并** | 保留本机 / 采用远端 / 逐字段合并三种策略；同步内容不包含密码和私钥 |
 | **AI 助手** | 独立 AI 助手页面（对话列表 / 模型切换）与终端右侧 Agent 共享同一份对话、流式输出、多供应商与连接测试；密钥存 Windows 凭据管理器 |
 | **快捷指令与片段** | 快捷指令、历史命令、片段真实入库与执行；片段支持变量替换与多行文本；主机收藏、复制 SSH 命令、复制主机信息、复制为新主机、移动到分组 |
+| **运行日志** | 记录应用启动、SSH 连接与认证、SFTP 操作、端口转发与安全设置变更；支持级别筛选、搜索、复制/导出 TXT 或 JSON、清空与 2 MB 自动轮转 |
+| **SSH 密钥** | 应用托管目录内真实生成（Ed25519 / RSA 4096，可加口令）、导入 OpenSSH 私钥、复制公钥与路径、删除；同时只读展示系统 `~/.ssh` 密钥 |
 | **Docker** | 通过 SSH 执行 `docker ps`，启动 / 停止 / 重启容器，查看日志，危险操作二次确认 |
 | **远程监控** | Linux `/proc` 读取 CPU、内存、负载、磁盘、网络、运行时长；主机信息卡展示真实内核与 CPU 型号 |
 | **原生体验** | 无边框圆角窗口、系统托盘、关闭到托盘、开机启动、单实例、窗口状态恢复、自动更新检查 |
@@ -131,10 +133,10 @@ pnpm tauri build
 输出：
 
 ```text
-src-tauri/target/release/bundle/nsis/Charon_0.8.6_x64-setup.exe
+src-tauri/target/release/bundle/nsis/Charon_0.8.8_x64-setup.exe
 ```
 
-安装包也可以从 [GitHub Releases](https://github.com/JayLinton/Charon/releases/tag/v0.8.6) 获取。
+安装包也可以从 [GitHub Releases](https://github.com/JayLinton/Charon/releases) 获取。
 
 ### 第一次连接
 

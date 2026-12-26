@@ -16,6 +16,7 @@ mod docker;
 mod forward;
 mod groups;
 mod host_commands;
+mod keys;
 mod known_hosts;
 mod local;
 mod local_shell;
@@ -187,7 +188,15 @@ pub fn run() {
             set_autostart,
             autostart_enabled,
             open_log_dir,
+            logging::logs_read,
+            logging::logs_clear,
+            logging::logs_export,
             open_external,
+            keys::list_keys,
+            keys::generate_key,
+            keys::import_key,
+            keys::export_public_key,
+            keys::delete_key,
             host_commands::list_hosts,
             host_commands::create_host,
             host_commands::update_host,

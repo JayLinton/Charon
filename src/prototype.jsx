@@ -17,6 +17,14 @@ import {
   aiTestProvider,
   autostartEnabled,
   openLogDir,
+  readRuntimeLogs,
+  clearRuntimeLogs,
+  exportRuntimeLogs,
+  listSshKeys,
+  generateSshKey,
+  importSshKey,
+  exportSshPublicKey,
+  deleteSshKey,
   setAutostart,
   onAiChunk,
   onAiDone,
@@ -410,8 +418,97 @@ const EN={
  '本地监听 127.0.0.1，通过所选 SSH 主机访问远端地址。':'Listen on 127.0.0.1 and reach the remote target through the selected SSH host.',
  '在远端监听指定端口，转发回本机目标地址。':'Listen on the remote server and forward back to a local target.',
  '在本机提供 SOCKS5 代理，经所选 SSH 主机转发流量。':'Run a local SOCKS5 proxy through the selected SSH host.',
+  '运行日志已清空': 'Runtime logs cleared',
+  '运行日志已导出': 'Runtime logs exported',
+  '运行日志': 'Runtime logs',
+  '桌面端真实运行记录 · 仅保存在本机': 'Real desktop runtime records · stored only on this device',
+  '打开目录': 'Open folder',
+  '搜索日志内容、时间或级别': 'Search messages, time or level',
+  '清除': 'Clear',
+  '显示 {shown} / 共 {total} 条': 'Showing {shown} of {total}',
+  '清空': 'Clear',
+  '正在读取日志…': 'Reading logs…',
+  '暂无运行日志': 'No runtime logs yet',
+  '没有匹配的日志': 'No matching logs',
+  '连接主机、传输文件、修改安全设置等操作会自动记录在这里': 'Connections, transfers and security changes are recorded here automatically',
+  '日志文件尚未初始化': 'Log file not initialized yet',
+  '单个文件超过 2 MB 时自动轮转': 'Rotates automatically when a file exceeds 2 MB',
+  '清空运行日志': 'Clear runtime logs',
+  '正在清空…': 'Clearing…',
+  '清空日志': 'Clear logs',
+  '将删除本机全部运行日志，包括连接、认证、传输和错误记录，操作不可撤销。': 'Permanently deletes all local runtime logs, including connections, authentication, transfers and errors.',
+  '主机配置、密钥和同步仓库不会受到影响。': 'Host configuration, keys and sync vaults are not affected.',
+  '应用托管': 'Managed by Charon',
+  '系统 ~/.ssh': 'System ~/.ssh',
+  '请填写密钥名称': 'Enter a key name',
+  '已生成 {name}': 'Generated {name}',
+  '请选择要导入的私钥文件': 'Choose a private key file to import',
+  '已导入 {name}': 'Imported {name}',
+  '公钥已复制': 'Public key copied',
+  '私钥路径已复制': 'Private key path copied',
+  '已删除密钥 {name}': 'Deleted key {name}',
+  '已加密': 'Encrypted',
+  '没有可读指纹': 'No readable fingerprint',
+  '复制 OpenSSH 公钥': 'Copy OpenSSH public key',
+  '复制公钥': 'Copy public key',
+  '复制私钥路径，可粘贴到主机连接的私钥路径': 'Copy private key path for host authentication',
+  '删除密钥': 'Delete key',
+  '系统 ~/.ssh 中的密钥为只读，避免误删本机原有密钥': 'Keys in ~/.ssh are read-only to protect your existing keys',
+  '只读': 'Read only',
+  'SSH 密钥': 'SSH keys',
+  '私钥只保存在本机，不会上传或同步': 'Private keys stay on this device and are never uploaded or synced',
+  '导入密钥': 'Import key',
+  '生成密钥': 'Generate key',
+  '系统 ~/.ssh（只读）': 'System ~/.ssh (read-only)',
+  '已加密私钥': 'Encrypted private keys',
+  '生成的密钥可直接用于主机认证；复制公钥后添加到远端 authorized_keys 即可。': 'Generated keys can be used for host authentication; copy the public key into the remote authorized_keys file.',
+  '可生成、导入与删除': 'Generate, import and delete',
+  '正在读取本机密钥…': 'Reading local keys…',
+  '还没有托管密钥': 'No managed keys yet',
+  '生成一个新密钥，或导入已有的 OpenSSH 私钥': 'Generate a new key or import an existing OpenSSH private key',
+  '只读展示，不会修改或删除你已有的密钥': 'Shown read-only; existing keys are never modified or deleted',
+  '没有发现系统 OpenSSH 密钥': 'No system OpenSSH keys found',
+  '目录：~/.ssh（不存在或没有可读的私钥）': 'Directory: ~/.ssh (missing or no readable private keys)',
+  '生成 SSH 密钥': 'Generate SSH key',
+  '正在生成…': 'Generating…',
+  '例如：deploy-prod': 'e.g. deploy-prod',
+  '算法': 'Algorithm',
+  '注释': 'Comment',
+  '可选，例如：deploy@charon': 'Optional, e.g. deploy@charon',
+  '留空则生成未加密私钥': 'Leave blank to generate an unencrypted key',
+  '生成的是 OpenSSH 格式密钥，私钥保存在应用数据目录；如果填写口令，私钥会用口令加密后再保存。': 'Generates an OpenSSH key stored in the app data folder; if a passphrase is set, the private key is encrypted before saving.',
+  '导入 SSH 私钥': 'Import SSH private key',
+  '正在导入…': 'Importing…',
+  '选择 OpenSSH 私钥文件（不需要 .pub）': 'Choose an OpenSSH private key (no .pub needed)',
+  '浏览': 'Browse',
+  '默认使用文件名': 'Use filename by default',
+  '私钥口令（仅加密私钥需要）': 'Private key passphrase (encrypted keys only)',
+  '未加密私钥可留空': 'Leave blank for unencrypted keys',
+  '导入时会验证私钥与口令，但只保存原文件和公钥信息，私钥内容不会发送到任何网络服务。': 'Validates the key and passphrase, saves the original file and public key only; private key material is never sent anywhere.',
+  '删除 SSH 密钥': 'Delete SSH key',
+  '正在删除…': 'Deleting…',
+  '将从应用托管目录永久删除密钥 {name} 及其私钥文件，操作不可撤销。': 'Permanently deletes managed key {name} and its private key file. This cannot be undone.',
+  '已经使用它的主机会在下次连接时询问新的私钥路径。系统 ~/.ssh 中的原始密钥不受影响。': 'Hosts using it will ask for a new key path next time. Original keys in ~/.ssh are not affected.',
+  'Ed25519（推荐 · 更快更小）': 'Ed25519 (recommended · faster, smaller)',
+  'RSA 4096（兼容旧服务器）': 'RSA 4096 (legacy server compatibility)',
+  '将清空全部运行日志，且无法恢复。': 'All runtime logs will be cleared. This cannot be undone.',
+  '~/.ssh 中没有可读的私钥': 'No readable private keys in ~/.ssh',
+  'Ed25519（推荐）': 'Ed25519 (recommended)',
+  '私钥口令': 'Private key passphrase',
+  '永久删除密钥 {name}？此操作不可撤销。': 'Permanently delete key {name}? This cannot be undone.',
+  '连接前保存为主机': 'Saved as a host before connecting',
+  '连接配置将保存到本机': 'Connection settings are saved locally',
+  '暂不支持': 'Not supported yet',
+  '关闭窗口后最小化到托盘': 'Minimize to the tray when the window is closed',
+  '应用界面使用的字体': 'Font used by the app interface',
+  '编辑主机时允许查看已保存密码': 'Allow viewing saved passwords when editing a host',
+  '云同步未开启': 'Cloud sync is off',
+  '仅为当前用户启动': 'Starts for the current user only',
+  '仅 GitHub Gist：登录后合并最新备份': 'GitHub Gist only: merges the latest backup after sign-in',
+  '关闭后仅保留最新版本': 'Keeps only the latest version when off',
 };
 const useT=()=>{const l=useLang();return zh=>(l==='en'?(EN[zh]||zh):zh);};
+const useTf=()=>{const t=useT();return (zh,vars)=>{let s=t(zh);for(const k in (vars||{}))s=s.replaceAll('{'+k+'}',String(vars[k]));return s;};};
 
 const DEMO_GROUPS=[];
 const GROUP_ORDER=['生产','预发','本机'];
@@ -731,14 +828,12 @@ function SyncPop({syncProv,onOpenSync,onClose}){
             onKeyDown={e=>{if(e.key==='Enter')doSync();else if(e.key==='Escape'){e.stopPropagation();setAskPwd(false);setPwd('');setErr('');}}}/>
           <button className="sp-btn primary" disabled={busy} onClick={doSync}>{busy?t('同步中…'):t('同步')}</button>
         </div>
-        <div className="sp-note">{t('输入同步密码后上传加密仓库')}</div>
       </>:<div className="sp-acts">
         <button className="sp-btn" onClick={()=>{setAskPwd(true);setErr('');setMsg('');}}>{t('立即同步')}</button>
         <button className="sp-btn primary" onClick={()=>{onClose();onOpenSync&&onOpenSync();}}>{t('云同步设置')}</button>
       </div>}
     </>}
     {!loading&&pref<0&&<>
-      <div className="sp-sub">{off?t('云同步已关闭，主机与密钥仅保存在本机。'):t('尚未配置云同步，主机与密钥仅保存在本机。')}</div>
       {err&&<div className="sp-err">{err}</div>}
       <div className="sp-acts">
         <button className="sp-btn primary" onClick={()=>{onClose();onOpenSync&&onOpenSync();}}>{t('配置云同步')}</button>
@@ -2893,7 +2988,6 @@ function Sftp({transferQueue,setTransferQueue}){
     <div className="fm-page">
       <div className="fm-hd">
         <div className="t">{t('文件管理')}</div>
-        <div className="s">{t('支持点击勾选、右键菜单与拖拽传输')}</div>
         <div className="sp"/>
       </div>
       <div className="fm">
@@ -3058,7 +3152,7 @@ function Snippets({items=[],onChanged=()=>{},onRun}){
     <div style={{flex:1,minHeight:0,display:'flex',flexDirection:'column'}}>
       <div className="page-h" style={{padding:'30px 34px 0',marginBottom:14}}>
         <div className="page-t">片段</div>
-        <div className="page-sub">{items.length} {t('个片段 · 本地保存')}</div>
+        <div className="page-sub">{items.length} {t('个片段')}</div>
         <div className="sp"/>
         <button className="btn quiet" onClick={()=>onChanged&&onChanged()}>{t('刷新')}</button>
         <button className="btn primary" onClick={openNew}>{I.plus} {t('新建')}</button>
@@ -3117,7 +3211,7 @@ function Snippets({items=[],onChanged=()=>{},onRun}){
         footer={<><span className="sp"/><button className="btn" onClick={()=>setRun(null)}>{t('取消')}</button>
           <button className="btn primary" disabled={busy} onClick={runNow}>{busy?t('发送中…'):t('运行')}</button></>}>
         {run.snippet.variables.length===0
-          ?<div className="p0-note">{t('该片段无需变量，将直接发送到当前会话。')}</div>
+          ?null
           :run.snippet.variables.map(v=>(
             <div className="field" key={v}><label>{v}</label>
               <input className="p0-in" autoFocus={v===run.snippet.variables[0]} value={run.values[v]||''}
@@ -3231,7 +3325,6 @@ function Sync({onHostsChanged}){
     <div className="page">
       <div className="page-h">
         <div className="page-t">同步</div>
-        <div className="page-sub">端到端加密 · 存储归你</div>
         <div className="sp"/>
         <button className="btn quiet" onClick={()=>ask('export')}>{t('导出备份')}</button>
         <button className="btn quiet" onClick={()=>ask('import')}>{t('导入备份')}</button>
@@ -3240,8 +3333,6 @@ function Sync({onHostsChanged}){
       <div className="strip">
         <div className="it"><span className="k">加密</span><span className="v">AES-256-GCM</span></div>
         <div className="it"><span className="k">密钥派生</span><span className="v">Argon2id · 64 MiB</span></div>
-        <div className="it"><span className="k">密码</span><span className="v">仅本次使用</span></div>
-        <div className="it"><span className="k">设备</span><span className="v">本机</span></div>
       </div>
       <div className="sync-grid">
         <div style={{display:'flex',flexDirection:'column',gap:16}}>
@@ -3401,7 +3492,6 @@ function Sync({onHostsChanged}){
         {pwd.action==='export'&&<div className="field"><label>{t('确认密码')}</label>
           <div className="nh-in"><input type="password" value={pwd.confirm} onChange={e=>setPwd({...pwd,confirm:e.target.value,err:''})}/></div>
         </div>}
-        <div style={{fontSize:11.5,color:'var(--fg-4)',lineHeight:1.6}}>{t('密码仅用于本次加密/解密，不会写入数据库或日志；备份不包含登录密码和私钥内容。')}</div>
         {pwd.err&&<div className="nh-error" style={{marginTop:10}}>{pwd.err}</div>}
       </Modal>}
       {davCfg&&<Modal title={t('WebDAV 配置')} onClose={()=>{if(!busy)setDavCfg(null);}} width={460}
@@ -3440,7 +3530,6 @@ function Sync({onHostsChanged}){
         <div className="field"><label>{t('备份文件名')}</label>
           <div className="nh-in"><input value={gistCfg.filename} placeholder="charon-vault.charon.b64" onChange={e=>setGistCfg({...gistCfg,filename:e.target.value,err:''})}/></div>
         </div>
-        <div style={{fontSize:11.5,color:'var(--fg-4)',lineHeight:1.6}}>{t('Token 仅保存在 Windows 凭据管理器；Gist 中只保存加密后的备份，不含密码和私钥。')}</div>
         {gistCfg.err&&<div className="nh-error" style={{marginTop:10}}>{gistCfg.err}</div>}
       </Modal>}
     </div>
@@ -3484,7 +3573,7 @@ function QuickCmds({items=[],onChanged=()=>{},onRun}){
       <div className="phead">
         <div>
           <div className="t">快捷命令</div>
-          <div className="s">{items.length} 条命令 · 可直接推送到当前会话</div>
+          <div className="s">{items.length} 条命令</div>
         </div>
         <div className="r"><button className="btn primary" onClick={openNew}>{I.plus} 新建命令</button></div>
       </div>
@@ -3522,71 +3611,353 @@ function QuickCmds({items=[],onChanged=()=>{},onRun}){
   );
 }
 
-const LOGS=[
-  {t:'12:41:08', lv:'ok', m:'已连接到 web-01.edge (10.24.8.11) · ed25519'},
-  {t:'12:39:52', lv:'ok', m:'云同步完成 · WebDAV · 12 个文件 / 2.4 MB'},
-  {t:'12:36:10', lv:'warn', m:'db-primary 连接超时，30 秒后自动重试'},
-  {t:'12:31:44', lv:'info', m:'标签 sfTP · nas.local 已打开'},
-  {t:'12:22:03', lv:'ok', m:'密钥 ferry@studio 已解锁'},
-  {t:'12:05:17', lv:'err', m:'stg-api 认证失败：Permission denied (publickey)'},
-  {t:'11:58:31', lv:'info', m:'设置已修改 · 终端主题 Charon'},
-  {t:'11:47:09', lv:'ok', m:'从 Gist 拉取 6 条快捷命令'},
-];
-function Logs({onExport}){
+const LOG_LEVELS = ['ALL', 'INFO', 'OK', 'WARN', 'ERROR', 'PANIC'];
+
+function Logs({ onToast }) {
+  const t = useTf();
+  const [entries, setEntries] = useState([]);
+  const [total, setTotal] = useState(0);
+  const [path, setPath] = useState('');
+  const [level, setLevel] = useState('ALL');
+  const [search, setSearch] = useState('');
+  const [query, setQuery] = useState('');
+  const [loading, setLoading] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  const [confirmClear, setConfirmClear] = useState(false);
+  const alive = useRef(true);
+
+  useEffect(() => {
+    alive.current = true;
+    return () => { alive.current = false; };
+  }, []);
+
+  useEffect(() => {
+    const timer = setTimeout(() => setQuery(search.trim()), 240);
+    return () => clearTimeout(timer);
+  }, [search]);
+
+  const load = async (silent) => {
+    if (!silent) setLoading(true);
+    try {
+      const page = await readRuntimeLogs({ level: level === 'ALL' ? undefined : level, search: query || undefined, limit: 1000 });
+      if (!alive.current) return;
+      setEntries(page.entries.slice().reverse());
+      setTotal(page.total);
+      setPath(page.path || '');
+      setErr('');
+    } catch (e) {
+      if (alive.current) setErr(String(e?.message || e));
+    } finally {
+      if (alive.current) setLoading(false);
+    }
+  };
+
+  useEffect(() => { load(false); }, [level, query]);
+  useEffect(() => {
+    const id = setInterval(() => load(true), 4000);
+    return () => clearInterval(id);
+  }, [level, query]);
+
+  const clear = async () => {
+    setBusy(true);
+    try {
+      await clearRuntimeLogs();
+      setConfirmClear(false);
+      await load(true);
+      onToast && onToast(t('运行日志已清空'));
+    } catch (e) {
+      setErr(String(e?.message || e));
+      setConfirmClear(false);
+    } finally { setBusy(false); }
+  };
+
+  const exportLogs = async (format) => {
+    setBusy(true);
+    try {
+      const target = await exportRuntimeLogs(format);
+      if (target !== null) onToast && onToast(t('运行日志已导出'));
+    } catch (e) {
+      setErr(String(e?.message || e));
+    } finally { setBusy(false); }
+  };
+
+  const openDir = async () => {
+    try { await openLogDir(); }
+    catch (e) { onToast && onToast(String(e?.message || e)); }
+  };
+
   return (
-    <div className="page">
+    <div className="page logpage">
       <div className="phead">
         <div>
-          <div className="t">日志</div>
-          <div className="s">会话、同步与连接记录 · 保留 30 天</div>
+          <div className="t">{t('运行日志')}</div>
         </div>
         <div className="r">
-          <button className="btn quiet" onClick={onExport}>
-            <Ic n="Download" size={13} sw={1.9}/>{' '}导出
-          </button>
+          <button className="btn quiet" onClick={openDir}><Ic n="FolderOpen" size={13}/>{t('打开目录')}</button>
+          <button className="btn quiet" disabled={busy} onClick={() => exportLogs('txt')}><Ic n="Download" size={13}/>TXT</button>
+          <button className="btn quiet" disabled={busy} onClick={() => exportLogs('json')}><Ic n="Download" size={13}/>JSON</button>
         </div>
       </div>
-      <div className="logcard">
-        {LOGS.map((l,i)=>(
-          <div key={i} className="logrow">
-            <span className="lt">{l.t}</span>
-            <span className={'lv '+l.lv}>{l.lv.toUpperCase()}</span>
-            <span className="lm">{l.m}</span>
-          </div>
-        ))}
+
+      <div className="logtools">
+        <div className="logsearch">
+          <Ic n="Search" size={14}/>
+          <input value={search} onChange={e => setSearch(e.target.value)} placeholder={t('搜索日志内容、时间或级别')} />
+          {search && <button className="lx" onClick={() => setSearch('')} title={t('清除')}><Ic n="X" size={12}/></button>}
+        </div>
+        <div className="seg2 loglevels">
+          {LOG_LEVELS.map(lv => (
+            <button key={lv} className={level === lv ? 'on' : ''} onClick={() => setLevel(lv)}>{lv === 'ALL' ? t('全部') : lv}</button>
+          ))}
+        </div>
+        <span className="sp"/>
+        <span className="logcount">{t('显示 {shown} / 共 {total} 条', { shown: entries.length, total })}</span>
+        <button className="icon-btn" title={t('刷新')} onClick={() => load(false)} disabled={loading}><Ic n="RefreshCw" size={14} className={loading ? 'spin' : ''}/></button>
+        <button className="btn quiet logdanger" onClick={() => setConfirmClear(true)} disabled={busy || !total}><Ic n="Trash2" size={13}/>{t('清空')}</button>
       </div>
+
+      {err && <div className="p0-err logerr"><Ic n={['CircleAlert','AlertCircle']} size={13}/> {err}</div>}
+
+      <div className="logcard logreal">
+        {loading ? (
+          <div className="logempty"><span className="spinner"/>{t('正在读取日志…')}</div>
+        ) : entries.length === 0 ? (
+          <div className="logempty">
+            <Ic n="ScrollText" size={22}/>
+            <div>{total === 0 && !query && level === 'ALL' ? t('暂无运行日志') : t('没有匹配的日志')}</div>
+          </div>
+        ) : entries.map((entry, i) => {
+          const lv = String(entry.level || 'INFO').toUpperCase();
+          const cls = lv === 'ERROR' || lv === 'PANIC' ? 'err' : lv === 'WARN' ? 'warn' : lv === 'OK' ? 'ok' : 'info';
+          return (
+            <div key={`${entry.time}-${i}`} className={'logrow real ' + cls}>
+              <span className="lt">{entry.time}</span>
+              <span className={'lv ' + cls}>{lv}</span>
+              <span className="lm">{entry.message}</span>
+            </div>
+          );
+        })}
+      </div>
+
+      <div className="logfoot">
+        <Ic n="FileText" size={12}/>
+        <span>{path || t('日志文件尚未初始化')}</span>
+      </div>
+
+      {confirmClear && (
+        <Modal title={t('清空运行日志')} onClose={() => !busy && setConfirmClear(false)} width={440}
+          footer={<><span className="sp"/><button className="btn" disabled={busy} onClick={() => setConfirmClear(false)}>{t('取消')}</button>
+            <button className="btn danger" disabled={busy} onClick={clear}>{busy ? t('正在清空…') : t('清空日志')}</button></>}>
+          <div className="p0-note">{t('将清空全部运行日志，且无法恢复。')}</div>
+        </Modal>
+      )}
     </div>
   );
 }
 
-function Keys(){
-  const keys=[['ferry@studio','ed25519','SHA256:9k2Lm4Qp8ZrT1xVbNw3yHf6Jc0AeDs7Ug','生产 · 预发'],
-              ['ferry@work','ed25519','SHA256:Qb7nR2tYv5Kw9pLm3Zx8Cf1Hd4Ae6Uj0Gs','预发'],
-              ['ferry@nas','rsa-4096','SHA256:Lp3Wq8Zm2Tv6Yr1Nk5Bc9Xf4Hd7Ae0Ug','本机']];
-  return (
-    <div className="page">
-      <div className="page-h">
-        <div className="page-t">密钥</div><div className="page-sub">只存在本机，不同步</div>
-        <div className="sp"/><button className="btn primary">{I.plus} 生成</button>
+function keySourceLabel(k, t) {
+  return k.source === 'managed' ? t('应用托管') : t('系统 ~/.ssh');
+}
+
+function Keys({ onToast }) {
+  const t = useTf();
+  const [keys, setKeys] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [err, setErr] = useState('');
+  const [genOpen, setGenOpen] = useState(false);
+  const [impOpen, setImpOpen] = useState(false);
+  const [delKey, setDelKey] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [form, setForm] = useState({ name: '', algorithm: 'ed25519', comment: '', passphrase: '' });
+  const [imp, setImp] = useState({ path: '', name: '', passphrase: '' });
+  const alive = useRef(true);
+
+  useEffect(() => {
+    alive.current = true;
+    return () => { alive.current = false; };
+  }, []);
+
+  const reload = async () => {
+    setLoading(true);
+    try {
+      const rows = await listSshKeys();
+      if (alive.current) { setKeys(rows); setErr(''); }
+    } catch (e) {
+      if (alive.current) setErr(String(e?.message || e));
+    } finally { if (alive.current) setLoading(false); }
+  };
+  useEffect(() => { reload(); }, []);
+
+  const managed = keys.filter(k => k.source === 'managed');
+  const system = keys.filter(k => k.source !== 'managed');
+  const encryptedCount = keys.filter(k => k.encrypted).length;
+
+  const openGen = () => { setErr(''); setForm({ name: '', algorithm: 'ed25519', comment: '', passphrase: '' }); setGenOpen(true); };
+  const openImp = () => { setErr(''); setImp({ path: '', name: '', passphrase: '' }); setImpOpen(true); };
+
+  const saveGen = async () => {
+    if (!form.name.trim()) { setErr(t('请填写密钥名称')); return; }
+    setBusy(true);
+    try {
+      const created = await generateSshKey(form);
+      setGenOpen(false);
+      setErr('');
+      await reload();
+      onToast && onToast(t('已生成 {name}', { name: created.name }));
+    } catch (e) { setErr(String(e?.message || e)); }
+    finally { setBusy(false); }
+  };
+
+  const pickImport = async () => {
+    try {
+      const picked = await pickKeyFile();
+      if (picked) setImp(s => ({ ...s, path: picked, name: s.name || picked.split(/[\\/]/).pop() || '' }));
+    } catch (e) { setErr(String(e?.message || e)); }
+  };
+
+  const saveImp = async () => {
+    if (!imp.path) { setErr(t('请选择要导入的私钥文件')); return; }
+    setBusy(true);
+    try {
+      const created = await importSshKey(imp.path, imp.name, imp.passphrase);
+      setImpOpen(false);
+      setErr('');
+      await reload();
+      onToast && onToast(t('已导入 {name}', { name: created.name }));
+    } catch (e) { setErr(String(e?.message || e)); }
+    finally { setBusy(false); }
+  };
+
+  const copyPublic = async (k) => {
+    try {
+      const pub = await exportSshPublicKey(k.id);
+      await copyText(pub.trim());
+      onToast && onToast(t('公钥已复制'));
+    } catch (e) { onToast && onToast(String(e?.message || e)); }
+  };
+
+  const copyPath = async (k) => {
+    try { await copyText(k.path); onToast && onToast(t('私钥路径已复制')); }
+    catch (e) { onToast && onToast(String(e?.message || e)); }
+  };
+
+  const doDelete = async () => {
+    if (!delKey) return;
+    setBusy(true);
+    try {
+      await deleteSshKey(delKey.id);
+      onToast && onToast(t('已删除密钥 {name}', { name: delKey.name }));
+      setDelKey(null);
+      await reload();
+    } catch (e) { setErr(String(e?.message || e)); setDelKey(null); }
+    finally { setBusy(false); }
+  };
+
+  const renderKey = (k) => (
+    <div key={k.id} className="krow">
+      <div className={'kicon' + (k.encrypted ? ' lock' : '')}><Ic n={k.encrypted ? ['LockKeyhole','Lock'] : ['KeyRound','Key']} size={17}/></div>
+      <div className="kmain">
+        <div className="kname">
+          <span>{k.name}</span>
+          <span className="ktag">{k.algorithm}</span>
+          {k.encrypted && <span className="ktag enc"><Ic n="Lock" size={10}/>{t('已加密')}</span>}
+          <span className={'ktag src ' + k.source}>{keySourceLabel(k, t)}</span>
+        </div>
+        <div className="kfp" title={k.fingerprint}>{k.fingerprint || t('没有可读指纹')}</div>
+        <div className="kpath" title={k.path}>{k.path}{k.comment ? ' · ' + k.comment : ''}</div>
       </div>
-      <div className="card">
-        {keys.map((k,i)=>(
-          <div key={k[0]} style={{display:'flex',alignItems:'center',gap:18,padding:'17px 20px',borderTop:i?'1px solid var(--line)':'none'}}>
-            <div style={{width:140}}>
-              <div style={{fontSize:13.5,color:'var(--fg)'}}>{k[0]}</div>
-              <div style={{fontSize:11.5,color:'var(--fg-4)',marginTop:4}}>{k[1]}</div>
-            </div>
-            <div style={{flex:1,fontFamily:"'JetBrains Mono',monospace",fontSize:11,color:'var(--fg-3)'}}>{k[2]}</div>
-            <span className="tag">{k[3]}</span>
-          </div>
-        ))}
-      </div>
-      <div style={{fontSize:12.5,color:'var(--fg-4)',marginTop:18,lineHeight:2}}>
-        公钥可以通过 Gist 分享给队友 —— 私钥永远不会离开这台设备。
+      <div className="kacts">
+        <button className="btn quiet" onClick={() => copyPublic(k)} title={t('复制 OpenSSH 公钥')}><Ic n="Copy" size={13}/>{t('复制公钥')}</button>
+        <button className="btn quiet" onClick={() => copyPath(k)} title={t('复制路径')}><Ic n="Link" size={13}/></button>
+        {k.canDelete
+          ? <button className="icon-btn danger" onClick={() => setDelKey(k)} title={t('删除密钥')}><Ic n="Trash2" size={14}/></button>
+          : <span className="kreadonly">{t('只读')}</span>}
       </div>
     </div>
   );
+
+  return (
+    <div className="page keypage">
+      <div className="phead">
+        <div>
+          <div className="t">{t('SSH 密钥')}</div>
+        </div>
+        <div className="r">
+          <button className="btn quiet" onClick={reload} disabled={loading}><Ic n="RefreshCw" size={13} className={loading ? 'spin' : ''}/>{t('刷新')}</button>
+          <button className="btn quiet" onClick={openImp}><Ic n="Upload" size={13}/>{t('导入密钥')}</button>
+          <button className="btn primary" onClick={openGen}>{I.plus}{t('生成密钥')}</button>
+        </div>
+      </div>
+
+      <div className="kstats">
+        <div><span className="n">{managed.length}</span><span className="l">{t('应用托管')}</span></div>
+        <div><span className="n">{system.length}</span><span className="l">{t('系统 ~/.ssh（只读）')}</span></div>
+        <div><span className="n">{encryptedCount}</span><span className="l">{t('已加密私钥')}</span></div>
+      </div>
+
+      {err && <div className="p0-err keyerr"><Ic n={['CircleAlert','AlertCircle']} size={13}/> {err}</div>}
+
+      <div className="keysec">
+        <div className="keysec-h"><span>{t('应用托管')}</span></div>
+        <div className="keylist">
+          {loading ? <div className="logempty"><span className="spinner"/>{t('正在读取本机密钥…')}</div>
+            : managed.length ? managed.map(renderKey) : (
+              <div className="logempty small"><Ic n="KeyRound" size={20}/><div>{t('还没有托管密钥')}</div></div>
+            )}
+        </div>
+      </div>
+
+      <div className="keysec">
+        <div className="keysec-h"><span>{t('系统 ~/.ssh')}</span></div>
+        <div className="keylist">
+          {loading ? null : system.length ? system.map(renderKey) : (
+            <div className="logempty small"><Ic n={['FolderKey','Folder']} size={20}/><div>{t('~/.ssh 中没有可读的私钥')}</div></div>
+          )}
+        </div>
+      </div>
+
+      {genOpen && (
+        <Modal title={t('生成 SSH 密钥')} onClose={() => !busy && setGenOpen(false)} width={500}
+          footer={<><span className="sp"/><button className="btn" disabled={busy} onClick={() => setGenOpen(false)}>{t('取消')}</button>
+            <button className="btn primary" disabled={busy} onClick={saveGen}>{busy ? t('正在生成…') : t('生成密钥')}</button></>}>
+          <div className="field"><label>{t('名称')}</label><input className="p0-in" autoFocus value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} placeholder={t('例如：deploy-prod')}/></div>
+          <div className="field"><label>{t('算法')}</label>
+            <select className="p0-in" value={form.algorithm} onChange={e => setForm({ ...form, algorithm: e.target.value })}>
+              <option value="ed25519">{t('Ed25519（推荐）')}</option>
+              <option value="rsa">{t('RSA 4096（兼容旧服务器）')}</option>
+            </select>
+          </div>
+          <div className="field"><label>{t('注释')}</label><input className="p0-in" value={form.comment} onChange={e => setForm({ ...form, comment: e.target.value })} placeholder={t('可选，例如：deploy@charon')}/></div>
+          <div className="field"><label>{t('私钥口令（可选）')}</label><input className="p0-in" type="password" autoComplete="new-password" value={form.passphrase} onChange={e => setForm({ ...form, passphrase: e.target.value })} placeholder={t('留空则生成未加密私钥')}/></div>
+          {err && <div className="p0-err">{err}</div>}
+        </Modal>
+      )}
+
+      {impOpen && (
+        <Modal title={t('导入 SSH 私钥')} onClose={() => !busy && setImpOpen(false)} width={500}
+          footer={<><span className="sp"/><button className="btn" disabled={busy} onClick={() => setImpOpen(false)}>{t('取消')}</button>
+            <button className="btn primary" disabled={busy} onClick={saveImp}>{busy ? t('正在导入…') : t('导入密钥')}</button></>}>
+          <div className="field"><label>{t('私钥文件')}</label>
+            <div className="pathpick"><input className="p0-in" value={imp.path} onChange={e => setImp({ ...imp, path: e.target.value })} placeholder={t('选择 OpenSSH 私钥文件（不需要 .pub）')}/><button className="btn quiet" onClick={pickImport}>{t('浏览')}</button></div>
+          </div>
+          <div className="field"><label>{t('名称')}</label><input className="p0-in" value={imp.name} onChange={e => setImp({ ...imp, name: e.target.value })} placeholder={t('默认使用文件名')}/></div>
+          <div className="field"><label>{t('私钥口令')}</label><input className="p0-in" type="password" autoComplete="current-password" value={imp.passphrase} onChange={e => setImp({ ...imp, passphrase: e.target.value })} placeholder={t('未加密私钥可留空')}/></div>
+          {err && <div className="p0-err">{err}</div>}
+        </Modal>
+      )}
+
+      {delKey && (
+        <Modal title={t('删除 SSH 密钥')} onClose={() => !busy && setDelKey(null)} width={440}
+          footer={<><span className="sp"/><button className="btn" disabled={busy} onClick={() => setDelKey(null)}>{t('取消')}</button>
+            <button className="btn danger" disabled={busy} onClick={doDelete}>{busy ? t('正在删除…') : t('删除密钥')}</button></>}>
+          <div className="p0-note">{t('永久删除密钥 {name}？此操作不可撤销。', { name: delKey.name })}</div>
+        </Modal>
+      )}
+    </div>
+  );
 }
+
 
 function Modal({title,onClose,children,footer,width,bodyClass}){
   useEffect(()=>{
@@ -3888,16 +4259,15 @@ function SettingsModal({onClose,lang,setLang,initialSec,syncProv,setSyncProv,clo
                 <Seg2 items={[t('标签页为空'),t('保持上次状态')]} def={startupTabs==='empty'?0:1}
                   onChange={i=>setStartupTabs(i===0?'empty':'restore')}/>
               </R>
-              <R k="开机自动启动 Charon" d="仅为当前用户启动；不安装系统服务"><Sw on={auto} onChange={toggleAuto}/></R>
-              <R k="启动后收到托盘" d="托盘不可用时保留窗口；完全退出仍会停止所有隧道"><Sw/></R>
+              <R k="开机自动启动 Charon" d="仅为当前用户启动"><Sw on={auto} onChange={toggleAuto}/></R>
+              <R k="启动后收到托盘" d="关闭窗口后最小化到托盘"><Sw/></R>
               <R k="GPU 硬件加速" d="使用显卡加速界面渲染；若遇到花屏或闪烁可关闭并重启生效"><Sw on/></R>
               <R k="断线自动重连" d="网络恢复后自动重连并回到原会话"><Sw on/></R>
             </Card>
-            <Note>关闭 GPU 加速后需重启应用才生效；隧道与会话不受影响。</Note>
 
             <Sec s="字体与配置"/>
             <Card>
-              <R k="软件字体" d="仅影响应用界面字体">
+              <R k="软件字体" d="应用界面使用的字体">
                 <span className="setin">MiSans, Segoe UI, Microsoft YaHei</span>
                 <button className="setbtn">{t('本机字体')}</button>
               </R>
@@ -3912,7 +4282,6 @@ function SettingsModal({onClose,lang,setLang,initialSec,syncProv,setSyncProv,clo
                 <button className="setbtn"><Ic n="Upload" size={12} sw={2}/>{t('导出配置')}</button>
               </R>
             </Card>
-            <Note>导入时只合并当前版本支持的字段，未知字段会被忽略并记录在日志中。</Note>
           </>}
 
           {sec==='终端'&&<>
@@ -4010,7 +4379,6 @@ function SettingsModal({onClose,lang,setLang,initialSec,syncProv,setSyncProv,clo
               <R k="粘贴多行时确认" d="粘贴内容包含换行时先提示"><Sw on={termPrefs.pasteConfirm} onChange={v=>updTerm({pasteConfirm:v})}/></R>
               <R k="终端响铃" d="收到 BEL 字符时提醒"><Sw on={termPrefs.bell} onChange={v=>updTerm({bell:v})}/></R>
             </Card>
-            <Note>字体、字重、字号、行高与光标会实时应用到已打开的终端。</Note>
           </>}
 
           {sec==='快捷键'&&<>
@@ -4023,7 +4391,6 @@ function SettingsModal({onClose,lang,setLang,initialSec,syncProv,setSyncProv,clo
               <R k="搜索主机"><K c="Ctrl F"/></R>
               <R k="清屏"><K c="Ctrl L"/></R>
             </Card>
-            <Note>点击任意快捷键记录可重新绑定；与其他命令冲突时会提示。</Note>
           </>}
 
           {sec==='安全'&&<>
@@ -4033,15 +4400,15 @@ function SettingsModal({onClose,lang,setLang,initialSec,syncProv,setSyncProv,clo
                 <Seg2 items={[t('离开即锁'),t('5 分钟'),t('15 分钟'),t('30 分钟')]} def={1}/>
               </R>
               <R k="危险操作确认" d="删除主机、清空历史前二次确认"><Sw on={confirmDanger!==false} onChange={v=>onChangeConfirmDanger&&onChangeConfirmDanger(v)}/></R>
-              <R k="查看已保存的密码" d="编辑已有主机时，允许点击密码框的眼睛图标查看凭据管理器中的密码">
+              <R k="查看已保存的密码" d="编辑主机时允许查看已保存密码">
                 <Sw on={revealPw} onChange={toggleRevealPw}/>
               </R>
             </Card>
 
             <Sec s="凭证"/>
             <Card>
-              <R k="主密码" d="Argon2id 派生，永不离开本机"><button className="setbtn">{t('修改')}</button></R>
-              <R k="本机密钥" d="只存在本机，不参与同步"><button className="setbtn">{t('查看')}</button></R>
+              <R k="主密码"><button className="setbtn">{t('修改')}</button></R>
+              <R k="本机密钥"><button className="setbtn">{t('查看')}</button></R>
             </Card>
             <Sec s="已知主机"/>
             <Card>
@@ -4064,7 +4431,6 @@ function SettingsModal({onClose,lang,setLang,initialSec,syncProv,setSyncProv,clo
               </div>}
               {knownMsg&&<div className="setnote" style={{padding:'0 4px 12px'}}>{knownMsg}</div>}
             </Card>
-            <Note>自动锁定后重新进入需要输入主密码；正在运行的终端不会被中断。</Note>
           </>}
 
           {sec==='账号'&&<>
@@ -4082,7 +4448,6 @@ function SettingsModal({onClose,lang,setLang,initialSec,syncProv,setSyncProv,clo
                 <button className="setbtn">{t('退出')}</button>
               </R>
             </Card>
-            <Note>退出后只影响本机登录状态；云端数据不会被删除。</Note>
           </>}
 
           {sec==='云同步'&&<>
@@ -4109,7 +4474,7 @@ function SettingsModal({onClose,lang,setLang,initialSec,syncProv,setSyncProv,clo
                   <input className="setinp" placeholder="Charon/sync"/>
                 </R>
               </>}
-              {sp===2&&<R k="同步状态" d="配置仅保存在本机，不同步到任何服务">
+              {sp===2&&<R k="同步状态" d="云同步未开启">
                 <span className="set-off">{t('已关闭')}</span>
               </R>}
               <R k="网络代理" d="留空则直连；支持 HTTP、HTTPS 与 SOCKS5">
@@ -4117,10 +4482,9 @@ function SettingsModal({onClose,lang,setLang,initialSec,syncProv,setSyncProv,clo
               </R>
               <R k="端到端加密" d="同步前在本机完成配置加密"><Sw on/></R>
               <R k="在本机记住同步密码" d="加密保存登录与同步密码；关闭后清除已保存密码"><Sw/></R>
-              <R k="登录后恢复最新备份" d="仅 GitHub Gist：登录成功后合并最新备份；未记住加密密码时仍需输入"><Sw/></R>
-              <R k="保留多个备份版本" d="关闭后，下次成功上传仅保留最新 4.x 快照；3.x 备份不受影响"><Sw on/></R>
+              <R k="登录后恢复最新备份" d="仅 GitHub Gist：登录后合并最新备份"><Sw/></R>
+              <R k="保留多个备份版本" d="关闭后仅保留最新版本"><Sw on/></R>
             </Card>
-            <Note>在 GitHub Gist 与企业自建 WebDAV 之间切换；敏感字段在上传前加密。</Note>
 
             <Sec s="同步操作"/>
             <Card>
@@ -4159,7 +4523,7 @@ function SettingsModal({onClose,lang,setLang,initialSec,syncProv,setSyncProv,clo
               </div>
             </div>
             <Card>
-              {provs.length===0&&<R k="尚未添加提供商" d="添加模型服务商后即可在 Charon Agent 中使用">
+              {provs.length===0&&<R k="尚未添加提供商" d="点击下方按钮添加模型服务商">
                 <span className="set-off">{t('未配置')}</span>
               </R>}
               {provs.map(pv=>(
@@ -4221,7 +4585,6 @@ function SettingsModal({onClose,lang,setLang,initialSec,syncProv,setSyncProv,clo
               </Card>
             </>}
             {provMsg&&<div className="setnote" style={{color:provMsg.includes('失败')||provMsg.includes('错误')?'var(--err)':'var(--ok)'}}>{provMsg}</div>}
-            <Note>密钥保存在本机钥匙串；模型请求由本机直接发往所选提供商。</Note>
 
             {draft&&<>
               <Sec s="添加提供商"/>
@@ -4235,7 +4598,7 @@ function SettingsModal({onClose,lang,setLang,initialSec,syncProv,setSyncProv,clo
                 {draft.id==='custom'&&<R k="名称" d="用于区分多个自定义供应商">
                   <input className="setinp" value={draft.name} onChange={e=>setDraft({...draft,name:e.target.value})}/>
                 </R>}
-                <R k="API 密钥" d="仅保存在本机钥匙串，不随同步上传">
+                <R k="API 密钥">
                   <input className="setinp" type="password" placeholder="sk-..." value={draft.key||''}
                     onChange={e=>setDraft({...draft,key:e.target.value})}/>
                 </R>
@@ -4264,7 +4627,6 @@ function SettingsModal({onClose,lang,setLang,initialSec,syncProv,setSyncProv,clo
                 <Seg2 items={[t('当前会话'),t('全部主机')]} def={0}/>
               </R>
             </Card>
-            <Note>这些设置只影响 Charon Agent 面板，不会改变终端本身的输入输出。</Note>
           </>}
 
           {sec==='关于'&&<>
@@ -4282,7 +4644,6 @@ function SettingsModal({onClose,lang,setLang,initialSec,syncProv,setSyncProv,clo
               <R k="GitHub" d="项目源码、版本发布与问题反馈"><button className="setbtn" onClick={()=>{void openExternal('https://github.com/JayLinton/Charon')}}>{t('打开')}</button></R>
               <R k="帮助与反馈" d="创建 GitHub Issue，反馈问题或建议"><button className="setbtn" onClick={()=>{void openExternal('https://github.com/JayLinton/Charon/issues/new')}}>{t('打开')}</button></R>
             </Card>
-            <Note>Charon 使用本地优先架构，主机与密钥默认不离开本机。</Note>
           </>}
           </div>
         </div>
@@ -4471,7 +4832,7 @@ function NewHostModal({onClose,onSaved,host,mode,onCreated}){
         <div className="nh-h" data-tauri-drag-region>
           <div>
             <div className="nh-t" data-tauri-drag-region>{editing?'编辑主机':(direct?'直接连接':'新建主机')}</div>
-            <div className="nh-s">{direct?'输入地址与凭据，连接前会自动保存为主机':'连接配置与认证材料将安全写入当前数据库'}</div>
+            <div className="nh-s">{direct?'连接前保存为主机':'连接配置将保存到本机'}</div>
           </div>
           <button className="nh-x" onClick={onClose}><Ic n="X" size={15} sw={2}/></button>
         </div>
@@ -4570,7 +4931,6 @@ function NewHostModal({onClose,onSaved,host,mode,onCreated}){
                   :<div className="nh-row"><span className="lbl">Agent</span>
                     <div className="nh-in"><span className="ph">Windows OpenSSH Agent · 自动选择可用私钥</span></div></div>}
               </div>
-              <div className="nh-note"><span>{authMethod==='key'?'仅保存私钥文件路径，口令在连接时输入，不写入数据库。':authMethod==='agent'?'使用 Windows OpenSSH Agent 中已加载的私钥，不在数据库中保存密钥材料。':'密码保存在 Windows 凭据管理器，不写入数据库。'}</span></div>
               {err&&<div className="nh-error">{err}</div>}
             </div>
           </div>}
@@ -4589,9 +4949,8 @@ function NewHostModal({onClose,onSaved,host,mode,onCreated}){
                   {jumpOptions.map(h=><option key={h.id} value={h.id}>{h.name} · {h.user}@{h.ip}</option>)}
                 </select><Ic n="ChevronDown" size={13}/></div></div>
               <div className="nh-row"><span className="lbl">保持连接</span>
-                <div className="nh-in"><span className="ph">保持连接将在 P1.3 后续节点接入</span></div></div>
+                <div className="nh-in"><span className="ph">暂不支持</span></div></div>
             </div>
-            <div className="nh-note"><span>单级跳板机使用跳板机已保存的认证方式；多级链路将在后续节点接入。</span></div>
           </div>}
 
           {tab===2&&<div style={{marginTop:16}}>
@@ -4787,9 +5146,7 @@ function ConnectModal({host,trusted,onTrust,onClose,onConnected,seed}){
             <input className="cx-in" type="password" value={passphrase} autoFocus
               placeholder={t('私钥未加密可留空')} onChange={e=>setPassphrase(e.target.value)}
               onKeyDown={e=>{if(e.key==='Enter')start();}}/>
-            <div className="cx-hint" style={{marginTop:7}}>{t('口令仅用于本次连接，不保存。')}</div>
           </div>}
-          {auth===2&&<div className="cx-hint">{t('连接时将使用 Windows OpenSSH Agent 中已加载的私钥。')}</div>}
         </>}
         {err&&<div className="cx-hint" style={{color:'var(--err)'}}>{err}</div>}
         <div className="cx-sum">
@@ -4809,7 +5166,6 @@ function ConnectModal({host,trusted,onTrust,onClose,onConnected,seed}){
             </select>
           </div>
         </div>}
-        <div className="cx-hint">{t('当前支持密码、私钥与 SSH Agent 认证；单级跳板机已接入。')}</div>
       </div>}
       {step==='fingerprint'&&<div>
         <div className="danger-box" style={{background:'var(--fill)',borderColor:'var(--line)'}}>
@@ -5047,7 +5403,7 @@ function Ports(){
     <div className="page">
       <div className="page-h">
         <div className="page-t">{t('端口转发')}</div>
-        <div className="page-sub">{live} {t('条生效 · 随会话建立与回收')}</div>
+        <div className="page-sub">{live} {t('条生效')}</div>
         <div className="sp"/>
         <button className="btn primary" onClick={()=>{setErr('');setOpen(true);}}>{I.plus} {t('新建规则')}</button>
       </div>
@@ -5080,9 +5436,6 @@ function Ports(){
           );
         })}
         {!rules.length&&<div style={{padding:'34px 20px',textAlign:'center',fontSize:13,color:'var(--fg-4)'}}>{t('还没有端口转发规则')}</div>}
-      </div>
-      <div style={{fontSize:13,color:'var(--fg-4)',marginTop:20,lineHeight:1.9}}>
-        {t('本地转发只监听 127.0.0.1；隧道随应用退出回收，规则自动保存。')}
       </div>
       {open&&<Modal title={t('新建端口转发')} onClose={()=>setOpen(false)} width={540}
         footer={<><button className="btn" onClick={()=>setOpen(false)}>{t('取消')}</button>
@@ -5554,7 +5907,7 @@ function App(){
         ended_at:snap.endedAt?new Date(snap.endedAt).toISOString():null,
         events:snap.events,
       }:null,
-      entries:LOGS};
+      entries:[]};
     try{
       const path=await saveAudit(data);
       if(path!==null) flash('审计日志已导出'+(snap.events.length?' · '+snap.events.length+' 条':''));
@@ -5697,9 +6050,9 @@ function App(){
             {nav==='snippets'&&<Snippets items={snippets} onChanged={reloadSnippets} onRun={requestRun}/>}
             {nav==='cmds'&&<QuickCmds items={quickCommands} onChanged={reloadQuick} onRun={requestRun}/>}
             {nav==='agent'&&<AgentPage onAISettings={()=>{setModalSec('Agent');setModal('settings');}}/>}
-            {nav==='logs'&&<Logs onExport={exportAudit}/>}
+            {nav==='logs'&&<Logs onToast={flash}/>}
             {nav==='sync'&&<Sync onHostsChanged={reloadHosts}/>}
-            {nav==='keys'&&<Keys/>}
+            {nav==='keys'&&<Keys onToast={flash}/>}
           </div>
         </div>
         {modal==='settings'&&<SettingsModal onClose={()=>setModal(null)} lang={lang} setLang={setLang}

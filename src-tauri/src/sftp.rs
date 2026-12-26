@@ -10,6 +10,7 @@ use tauri_plugin_dialog::DialogExt;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
 use crate::host_commands::DbState;
+use crate::logging;
 use crate::ssh::open_sftp_session;
 
 #[derive(Default)]
@@ -176,7 +177,9 @@ pub async fn sftp_mkdir(
         .sftp
         .create_dir(path.trim())
         .await
-        .map_err(|value| error("新建远端文件夹失败", value))
+        .map_err(|value| error("新建远端文件夹失败", value))?;
+    logging::ok(format!("SFTP 新建文件夹：{host_id} · {}", path.trim()));
+    Ok(())
 }
 
 #[tauri::command]
@@ -196,7 +199,9 @@ pub async fn sftp_remove(
     } else {
         connection.sftp.remove_file(path.trim()).await
     };
-    result.map_err(|value| error("删除远端文件失败", value))
+    result.map_err(|value| error("删除远端文件失败", value))?;
+    logging::warn(format!("SFTP 删除：{host_id} · {}", path.trim()));
+    Ok(())
 }
 
 #[tauri::command]
@@ -295,7 +300,13 @@ pub async fn sftp_rename(
         .sftp
         .rename(from.trim(), to.trim())
         .await
-        .map_err(|value| error("重命名远端文件失败", value))
+        .map_err(|value| error("重命名远端文件失败", value))?;
+    logging::ok(format!(
+        "SFTP 重命名：{host_id} · {} → {}",
+        from.trim(),
+        to.trim()
+    ));
+    Ok(())
 }
 
 #[tauri::command]
@@ -334,6 +345,7 @@ pub async fn sftp_upload(
             let _ = remote.shutdown().await;
             let _ = connection.sftp.remove_file(remote_path.clone()).await;
             transfers.finish(&id);
+            logging::warn(format!("SFTP 上传已取消：{host_id} · {}", remote_path));
             return Err("传输已取消".into());
         }
         let read = local
@@ -360,6 +372,11 @@ pub async fn sftp_upload(
         .map_err(|value| error("关闭远端文件失败", value))?;
     emit_progress(&app, &id, transferred, total, "done");
     transfers.finish(&id);
+    logging::ok(format!(
+        "SFTP 上传完成：{host_id} · {} → {}（{transferred} 字节）",
+        Path::new(&local_path).display(),
+        remote_path
+    ));
     Ok(remote_path)
 }
 
@@ -384,7 +401,7 @@ pub async fn sftp_download(
         .unwrap_or(0);
     let mut remote = connection
         .sftp
-        .open(remote_path)
+        .open(&remote_path)
         .await
         .map_err(|value| error("打开远端文件失败", value))?;
     let mut local = tokio::fs::File::create(&local_path)
@@ -398,6 +415,7 @@ pub async fn sftp_download(
             let _ = local.shutdown().await;
             let _ = tokio::fs::remove_file(&local_path).await;
             transfers.finish(&id);
+            logging::warn(format!("SFTP 下载已取消：{host_id} · {remote_path}"));
             return Err("传输已取消".into());
         }
         let read = remote
@@ -420,6 +438,10 @@ pub async fn sftp_download(
         .map_err(|value| error("写入本地文件失败", value))?;
     emit_progress(&app, &id, transferred, total, "done");
     transfers.finish(&id);
+    logging::ok(format!(
+        "SFTP 下载完成：{host_id} · {remote_path} → {}（{transferred} 字节）",
+        Path::new(&local_path).display()
+    ));
     Ok(transferred)
 }
 
